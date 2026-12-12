@@ -1084,7 +1084,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         )
         viewModelScope.launch(Dispatchers.IO) {
-            val songs = playlistService.readPlaylist(getApplication(), playlist.uriString.toUri())
+            val songs = playlistService.readPlaylistRelinked(
+                getApplication(),
+                playlist.uriString.toUri(),
+                _uiState.value.scan.scannedFiles
+            )
             val cur = _uiState.value
             val byUri = cur.scan.scannedFiles.associateBy { it.uriString }
             val enriched = songs.map { song -> byUri[song.uriString] ?: song }

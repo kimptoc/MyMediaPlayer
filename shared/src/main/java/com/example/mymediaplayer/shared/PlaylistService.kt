@@ -268,6 +268,46 @@ open class PlaylistService {
         return match.delete()
     }
 
+    /**
+     * Reads a playlist and re-links entries whose MediaStore IDs changed (see [PlaylistRelinker]).
+     * If any entry was re-linked, the corrected playlist is written back so the fix sticks.
+     */
+    open fun readPlaylistRelinked(
+        context: Context,
+        playlistUri: Uri,
+        library: List<MediaFileInfo>,
+        isMissing: (String) -> Boolean = { mediaStoreUriMissing(context, it) }
+    ): List<MediaFileInfo> {
+        val entries = readPlaylist(context, playlistUri)
+        val result = PlaylistRelinker.relink(entries, library, isMissing)
+        if (result.relinkedCount > 0) {
+            val saved = overwritePlaylist(context, playlistUri, result.tracks)
+            Log.i(
+                TAG,
+                "Re-linked ${result.relinkedCount} of ${entries.size} playlist entries " +
+                    "(saved=$saved): $playlistUri"
+            )
+        }
+        return result.tracks
+    }
+
+    /** True when a MediaStore URI no longer resolves to a row. Errors count as "not missing". */
+    internal fun mediaStoreUriMissing(context: Context, uriString: String): Boolean {
+        return try {
+            context.contentResolver.query(
+                Uri.parse(uriString),
+                arrayOf(android.provider.BaseColumns._ID),
+                null,
+                null,
+                null
+            )?.use { it.count == 0 } ?: false
+        } catch (e: SecurityException) {
+            false
+        } catch (e: IllegalArgumentException) {
+            false
+        }
+    }
+
     open fun readPlaylist(context: Context, playlistUri: Uri): List<MediaFileInfo> {
         val results = mutableListOf<MediaFileInfo>()
         val inputStream = try {
