@@ -18,10 +18,13 @@ class PlaylistServiceRelinkTest {
 
     private class FakePlaylistService(
         private val read: PlaylistRead,
-        private val overwriteResult: Boolean = true
+        private val overwriteResult: Boolean = true,
+        private val reRead: PlaylistRead = read
     ) : PlaylistService() {
         var written: List<MediaFileInfo>? = null
-        override fun readPlaylistWithStatus(context: Context, playlistUri: Uri) = read
+        private var reads = 0
+        override fun readPlaylistWithStatus(context: Context, playlistUri: Uri) =
+            if (reads++ == 0) read else reRead
         override fun overwritePlaylist(context: Context, playlistUri: Uri, files: List<MediaFileInfo>): Boolean {
             written = files
             return overwriteResult
@@ -90,6 +93,30 @@ class PlaylistServiceRelinkTest {
         val tracks = service.readPlaylistRelinked(context, playlistUri, library) { it.toSet() }
 
         assertEquals(listOf(ms(1), ms(200), ms(98)), tracks.map { it.uriString })
+    }
+
+    @Test
+    fun persistFalse_relinksInMemoryButDoesNotRewrite() {
+        val service = FakePlaylistService(PlaylistService.PlaylistRead(entries, complete = true, rewritable = true))
+
+        val tracks = service.readPlaylistRelinked(context, playlistUri, library, persist = false) { it.toSet() }
+
+        assertEquals(ms(200), tracks[1].uriString)
+        assertNull(service.written)
+    }
+
+    @Test
+    fun playlistChangedSinceRead_isNotOverwritten() {
+        val appended = entries + MediaFileInfo(ms(500), "new.m4a", 0L)
+        val service = FakePlaylistService(
+            PlaylistService.PlaylistRead(entries, complete = true, rewritable = true),
+            reRead = PlaylistService.PlaylistRead(appended, complete = true, rewritable = true)
+        )
+
+        val tracks = service.readPlaylistRelinked(context, playlistUri, library) { it.toSet() }
+
+        assertEquals(ms(200), tracks[1].uriString)
+        assertNull(service.written)
     }
 
     private fun readStatus(content: String): PlaylistService.PlaylistRead {

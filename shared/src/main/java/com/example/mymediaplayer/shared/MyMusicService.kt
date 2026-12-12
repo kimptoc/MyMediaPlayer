@@ -1190,7 +1190,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
             val playlistUri = playlistShortIds[shortId] ?: return emptyList()
             // Always loaded off the main thread (see shouldLoadChildrenAsync), so it can
             // re-link stale entries; songs tapped here then carry the corrected URIs.
-            val songs = readPlaylistTracks(playlistUri)
+            // Browse stays read-only: playing the playlist saves the fix.
+            val songs = readPlaylistTracks(playlistUri, persist = false)
             val songIconUri = resourceIconUri(R.drawable.ic_album_placeholder)
             return buildSongListItems(songs, PLAYLIST_SHORT_PREFIX + shortId, songIconUri)
     }
@@ -1910,13 +1911,17 @@ class MyMusicService : MediaBrowserServiceCompat() {
         Log.d("MyMusicService", "buildAlbumArtistIndexesFromCache() in ${elapsed}ms")
     }
 
-    /** Reads a saved playlist, re-linking entries whose MediaStore IDs changed (#536). */
-    private fun readPlaylistTracks(playlistUri: String): List<MediaFileInfo> =
+    /**
+     * Reads a saved playlist, re-linking entries whose MediaStore IDs changed (#536).
+     * [persist] saves the fix back to the file; browse passes false so it stays read-only.
+     */
+    private fun readPlaylistTracks(playlistUri: String, persist: Boolean = true): List<MediaFileInfo> =
         enrichFromCache(
             playlistService.readPlaylistRelinked(
                 this,
                 Uri.parse(playlistUri),
-                mediaCacheService.cachedFiles
+                mediaCacheService.cachedFiles,
+                persist = persist
             )
         )
 

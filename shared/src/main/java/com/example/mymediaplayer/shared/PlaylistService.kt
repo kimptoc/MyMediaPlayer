@@ -27,6 +27,9 @@ open class PlaylistService {
         private const val PLAYLIST_TRAVERSAL_PARALLELISM = 8
         // SQLite's default host-parameter limit is 999; stay well under it.
         private const val MISSING_QUERY_CHUNK = 500
+        // Serializes in-process playlist writes (append, overwrite, re-link write-back);
+        // the phone UI and the service share one process.
+        private val WRITE_LOCK = Any()
     }
 
     private fun StringBuilder.appendWithoutNewlines(str: String) {
@@ -144,6 +147,12 @@ open class PlaylistService {
         context: Context,
         playlistUri: Uri,
         files: List<MediaFileInfo>
+    ): Boolean = synchronized(WRITE_LOCK) { appendToPlaylistLocked(context, playlistUri, files) }
+
+    private fun appendToPlaylistLocked(
+        context: Context,
+        playlistUri: Uri,
+        files: List<MediaFileInfo>
     ): Boolean {
         if (files.isEmpty()) return false
         val content = generateM3uContent(files).removePrefix("#EXTM3U\n")
@@ -168,6 +177,12 @@ open class PlaylistService {
     }
 
     open fun overwritePlaylist(
+        context: Context,
+        playlistUri: Uri,
+        files: List<MediaFileInfo>
+    ): Boolean = synchronized(WRITE_LOCK) { overwritePlaylistLocked(context, playlistUri, files) }
+
+    private fun overwritePlaylistLocked(
         context: Context,
         playlistUri: Uri,
         files: List<MediaFileInfo>
@@ -273,8 +288,8 @@ open class PlaylistService {
     /**
      * Result of reading a playlist file.
      * @property complete the whole file was read without an error.
-     * @property rewritable the file is in the exact format [generateM3uContent] writes, so
-     *   rewriting it loses nothing.
+     * @property rewritable the file is in the format [generateM3uContent] writes, so rewriting
+     *   it loses nothing but blank lines and whitespace around names.
      */
     data class PlaylistRead(
         val entries: List<MediaFileInfo>,
@@ -284,22 +299,26 @@ open class PlaylistService {
 
     /**
      * Reads a playlist and re-links entries whose MediaStore IDs changed (see [PlaylistRelinker]).
-     * If any entry was re-linked, the corrected playlist is written back so the fix sticks, but
-     * only when the file was read completely and rewriting it is lossless.
+     * If any entry was re-linked and [persist] is true, the corrected playlist is written back so
+     * the fix sticks, but only when the file was read completely, rewriting it is lossless, and
+     * the file has not changed since it was read.
      */
     open fun readPlaylistRelinked(
         context: Context,
         playlistUri: Uri,
         library: List<MediaFileInfo>,
+        persist: Boolean = true,
         findMissing: (List<String>) -> Set<String> = { findMissingMediaStoreUris(context, it) }
     ): List<MediaFileInfo> {
         val read = readPlaylistWithStatus(context, playlistUri)
         val result = PlaylistRelinker.relink(read.entries, library, findMissing)
         if (result.relinkedCount > 0) {
-            val saved = if (read.complete && read.rewritable) {
-                overwritePlaylist(context, playlistUri, result.tracks)
-            } else {
-                false
+            val saved = persist && read.complete && read.rewritable && synchronized(WRITE_LOCK) {
+                // Bail if something else wrote the playlist while we were re-linking.
+                val current = readPlaylistWithStatus(context, playlistUri)
+                current.complete &&
+                    current.entries.map { it.uriString } == read.entries.map { it.uriString } &&
+                    overwritePlaylist(context, playlistUri, result.tracks)
             }
             Log.i(
                 TAG,
