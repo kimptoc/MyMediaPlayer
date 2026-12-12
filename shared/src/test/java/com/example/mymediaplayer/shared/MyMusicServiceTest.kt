@@ -327,6 +327,16 @@ class MyMusicServiceTest {
     }
 
     @Test
+    fun shouldLoadChildrenAsync_alwaysForSavedPlaylists() {
+        val service = MyMusicService()
+
+        // Saved playlists may re-link stale entries (MediaStore queries + file write).
+        assertTrue(service.shouldLoadChildrenAsync("playlist:abc123", hasIndexes = true))
+        assertTrue(service.shouldLoadChildrenAsync("playlist:abc123", hasIndexes = false))
+        assertFalse(service.shouldLoadChildrenAsync("smart_playlist:favorites", hasIndexes = true))
+    }
+
+    @Test
     fun smartPlaylistIdFromQuery_mapsGenericVoiceQueries() {
         val service = MyMusicService()
 

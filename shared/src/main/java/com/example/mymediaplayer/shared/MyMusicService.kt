@@ -1082,7 +1082,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             result.detach()
             serviceScope.launch {
                 try {
-                    ensureMetadataIndexes()
+                    if (needsMetadataIndexes(parentId)) ensureMetadataIndexes()
                     result.sendResult(buildMediaItems(parentId).toMutableList())
                 } catch (e: Exception) {
                     Log.e("MyMusicService", "Failed to build media items for $parentId", e)
@@ -1188,11 +1188,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
     private fun buildMediaItemsForPlaylist(parentId: String): List<MediaItem> {
             val shortId = parentId.removePrefix(PLAYLIST_PREFIX)
             val playlistUri = playlistShortIds[shortId] ?: return emptyList()
-            // Browse can run on the main thread: plain read here. Playing goes through
-            // readPlaylistTracks (background), which re-links and saves the playlist.
-            val songs = enrichFromCache(
-                playlistService.readPlaylist(this, Uri.parse(playlistUri))
-            )
+            // Always loaded off the main thread (see shouldLoadChildrenAsync), so it can
+            // re-link stale entries; songs tapped here then carry the corrected URIs.
+            val songs = readPlaylistTracks(playlistUri)
             val songIconUri = resourceIconUri(R.drawable.ic_album_placeholder)
             return buildSongListItems(songs, PLAYLIST_SHORT_PREFIX + shortId, songIconUri)
     }
@@ -1902,7 +1900,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
 
     internal fun shouldLoadChildrenAsync(parentId: String, hasIndexes: Boolean): Boolean =
-        needsMetadataIndexes(parentId) && !hasIndexes
+        parentId.startsWith(PLAYLIST_PREFIX) || (needsMetadataIndexes(parentId) && !hasIndexes)
 
     private fun ensureMetadataIndexes() {
         if (mediaCacheService.hasAlbumArtistIndexes()) return

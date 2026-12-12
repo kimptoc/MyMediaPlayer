@@ -7,6 +7,9 @@ package com.example.mymediaplayer.shared
  * new IDs, so playlists that saved `content://media/...` URIs stop finding them. An entry
  * is re-linked only when its URI is gone from the device and exactly one library file has
  * the same display name; anything ambiguous is left for the player to skip.
+ *
+ * The display name comes from the playlist's `#EXTINF` line. Playlists this app writes use
+ * the file name there, so they match; hand-written playlists usually won't, and are left as is.
  */
 object PlaylistRelinker {
 
@@ -17,30 +20,35 @@ object PlaylistRelinker {
     fun isMediaStoreUri(uriString: String): Boolean = uriString.startsWith(MEDIA_STORE_PREFIX)
 
     /**
-     * @param isMissing returns true when the given URI no longer resolves on the device.
-     *   Called only for MediaStore entries that are not in [library].
+     * @param findMissing given candidate URIs, returns the ones that no longer resolve on the
+     *   device. Called at most once, and only with MediaStore URIs that are not in [library]
+     *   and have exactly one same-named library file.
      */
     fun relink(
         entries: List<MediaFileInfo>,
         library: List<MediaFileInfo>,
-        isMissing: (String) -> Boolean
+        findMissing: (List<String>) -> Set<String>
     ): Result {
         if (entries.isEmpty() || library.isEmpty()) return Result(entries, 0)
         val libraryUris = library.mapTo(HashSet(library.size)) { it.uriString }
-        val byName: Map<String, List<MediaFileInfo>> by lazy(LazyThreadSafetyMode.NONE) {
-            library.groupBy { it.displayName }
+        val byName = library.groupBy { it.displayName }
+
+        val matches = HashMap<String, MediaFileInfo>()
+        for (entry in entries) {
+            if (entry.uriString in libraryUris || !isMediaStoreUri(entry.uriString)) continue
+            byName[entry.displayName]?.singleOrNull()?.let { matches[entry.uriString] = it }
         }
+        if (matches.isEmpty()) return Result(entries, 0)
+
+        val missing = findMissing(matches.keys.toList())
         var relinked = 0
         val tracks = entries.map { entry ->
-            if (entry.uriString in libraryUris || !isMediaStoreUri(entry.uriString)) {
-                return@map entry
-            }
-            val match = byName[entry.displayName]?.singleOrNull()
-            if (match == null || match.uriString == entry.uriString || !isMissing(entry.uriString)) {
-                entry
-            } else {
+            val match = matches[entry.uriString]
+            if (match != null && entry.uriString in missing) {
                 relinked++
                 match
+            } else {
+                entry
             }
         }
         return Result(tracks, relinked)
