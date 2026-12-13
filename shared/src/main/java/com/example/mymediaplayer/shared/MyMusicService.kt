@@ -1082,7 +1082,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             result.detach()
             serviceScope.launch {
                 try {
-                    ensureMetadataIndexes()
+                    if (needsMetadataIndexes(parentId)) ensureMetadataIndexes()
                     result.sendResult(buildMediaItems(parentId).toMutableList())
                 } catch (e: Exception) {
                     Log.e("MyMusicService", "Failed to build media items for $parentId", e)
@@ -1188,9 +1188,10 @@ class MyMusicService : MediaBrowserServiceCompat() {
     private fun buildMediaItemsForPlaylist(parentId: String): List<MediaItem> {
             val shortId = parentId.removePrefix(PLAYLIST_PREFIX)
             val playlistUri = playlistShortIds[shortId] ?: return emptyList()
-            val songs = enrichFromCache(
-                playlistService.readPlaylist(this, Uri.parse(playlistUri))
-            )
+            // Always loaded off the main thread (see shouldLoadChildrenAsync), so it can
+            // re-link stale entries; songs tapped here then carry the corrected URIs.
+            // Browse stays read-only: playing the playlist saves the fix.
+            val songs = readPlaylistTracks(playlistUri, persist = false)
             val songIconUri = resourceIconUri(R.drawable.ic_album_placeholder)
             return buildSongListItems(songs, PLAYLIST_SHORT_PREFIX + shortId, songIconUri)
     }
@@ -1900,7 +1901,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
 
     internal fun shouldLoadChildrenAsync(parentId: String, hasIndexes: Boolean): Boolean =
-        needsMetadataIndexes(parentId) && !hasIndexes
+        parentId.startsWith(PLAYLIST_PREFIX) || (needsMetadataIndexes(parentId) && !hasIndexes)
 
     private fun ensureMetadataIndexes() {
         if (mediaCacheService.hasAlbumArtistIndexes()) return
@@ -1910,11 +1911,23 @@ class MyMusicService : MediaBrowserServiceCompat() {
         Log.d("MyMusicService", "buildAlbumArtistIndexesFromCache() in ${elapsed}ms")
     }
 
-    private fun enrichFromCache(files: List<MediaFileInfo>): List<MediaFileInfo> {
-        if (files.isEmpty()) return files
-        val byUri = mediaCacheService.getFileIndexByUri()
-        return files.map { file -> byUri[file.uriString] ?: file }
-    }
+    /**
+     * Reads a saved playlist, re-linking entries whose MediaStore IDs changed (#536).
+     * [persist] saves the fix back to the file; browse passes false so it stays read-only.
+     */
+    private fun readPlaylistTracks(playlistUri: String, persist: Boolean = true): List<MediaFileInfo> =
+        enrichFromCache(
+            playlistService.readPlaylistRelinked(
+                this,
+                Uri.parse(playlistUri),
+                mediaCacheService.cachedFiles,
+                persist = persist
+            )
+        )
+
+    /** Swaps each playlist entry for its cached copy (full metadata), one lookup per entry. */
+    private fun enrichFromCache(files: List<MediaFileInfo>): List<MediaFileInfo> =
+        files.map { file -> mediaCacheService.getFileByUri(file.uriString) ?: file }
 
     private fun enrichWithMetadata(fileInfo: MediaFileInfo): MediaFileInfo {
         val runtimeMetadata = MediaMetadataHelper.extractMetadata(this, fileInfo.uriString)
@@ -2650,12 +2663,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 val shortId = listKey.removePrefix(PLAYLIST_SHORT_PREFIX)
                 val playlistUri = playlistShortIds[shortId] ?: ""
                 if (playlistUri.isEmpty()) emptyList()
-                else enrichFromCache(
-                    playlistService.readPlaylist(
-                        this,
-                        Uri.parse(playlistUri)
-                    )
-                )
+                else readPlaylistTracks(playlistUri)
             }
             listKey.startsWith(SMART_PLAYLIST_PREFIX) -> {
                 val smartId = Uri.decode(listKey.removePrefix(SMART_PLAYLIST_PREFIX))
@@ -2765,12 +2773,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             it.uriString == playlistUri
         }
         val playlistUriToRead = playlistInfo?.uriString ?: playlistUri
-        val playlistTracks = enrichFromCache(
-            playlistService.readPlaylist(
-                this,
-                Uri.parse(playlistUriToRead)
-            )
-        )
+        val playlistTracks = readPlaylistTracks(playlistUriToRead)
         if (playlistTracks.isEmpty()) {
             updatePlaybackState(PlaybackStateCompat.STATE_ERROR)
             return
@@ -3086,9 +3089,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             it.displayName.removeSuffix(".m3u").contains(playlistNameQuery, ignoreCase = true)
         }
         if (playlist != null) {
-            val tracks = enrichFromCache(
-                playlistService.readPlaylist(this, Uri.parse(playlist.uriString))
-            )
+            val tracks = readPlaylistTracks(playlist.uriString)
             if (tracks.isNotEmpty()) {
                 playQueueAndSaveSnapshot(
                     tracks,

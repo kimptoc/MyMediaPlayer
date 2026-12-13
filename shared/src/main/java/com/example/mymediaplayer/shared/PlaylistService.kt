@@ -25,6 +25,8 @@ open class PlaylistService {
         // media tree doesn't fan out into thousands of simultaneous ContentProvider
         // requests, which would defeat the point of parallelizing them.
         private const val PLAYLIST_TRAVERSAL_PARALLELISM = 8
+        // SQLite's default host-parameter limit is 999; stay well under it.
+        private const val MISSING_QUERY_CHUNK = 500
     }
 
     private fun StringBuilder.appendWithoutNewlines(str: String) {
@@ -268,35 +270,130 @@ open class PlaylistService {
         return match.delete()
     }
 
-    open fun readPlaylist(context: Context, playlistUri: Uri): List<MediaFileInfo> {
+    /**
+     * Result of reading a playlist file.
+     * @property complete the whole file was read without an error.
+     * @property rewritable the file is in the format [generateM3uContent] writes, so rewriting
+     *   it loses nothing but blank lines and whitespace around names.
+     */
+    data class PlaylistRead(
+        val entries: List<MediaFileInfo>,
+        val complete: Boolean,
+        val rewritable: Boolean
+    )
+
+    /**
+     * Reads a playlist and re-links entries whose MediaStore IDs changed (see [PlaylistRelinker]).
+     * If any entry was re-linked and [persist] is true, the corrected playlist is written back so
+     * the fix sticks, but only when the file was read completely, rewriting it is lossless, and
+     * the file has not changed since it was read.
+     */
+    open fun readPlaylistRelinked(
+        context: Context,
+        playlistUri: Uri,
+        library: List<MediaFileInfo>,
+        persist: Boolean = true,
+        findMissing: (List<String>) -> Set<String> = { findMissingMediaStoreUris(context, it) }
+    ): List<MediaFileInfo> {
+        val read = readPlaylistWithStatus(context, playlistUri)
+        val result = PlaylistRelinker.relink(read.entries, library, findMissing)
+        if (result.relinkedCount > 0) {
+            // Re-read just before writing and skip saving if the playlist changed in the
+            // meantime (e.g. songs appended), so a concurrent edit is never overwritten.
+            // No lock: playlist edits in the phone UI run on the main thread.
+            val saved = persist && read.complete && read.rewritable &&
+                readPlaylistWithStatus(context, playlistUri).let { current ->
+                    current.complete && current.rewritable && current.entries == read.entries
+                } &&
+                overwritePlaylist(context, playlistUri, result.tracks)
+            Log.i(
+                TAG,
+                "Re-linked ${result.relinkedCount} of ${read.entries.size} playlist entries " +
+                    "(saved=$saved, complete=${read.complete}, rewritable=${read.rewritable}): " +
+                    playlistUri
+            )
+        }
+        return result.tracks
+    }
+
+    /**
+     * Returns the MediaStore URIs in [uriStrings] that no longer resolve to a row, using one
+     * query per collection (chunked). Best effort: on any error, nothing counts as missing.
+     */
+    internal fun findMissingMediaStoreUris(context: Context, uriStrings: List<String>): Set<String> {
+        val missing = HashSet<String>()
+        val byCollection = uriStrings.groupBy { it.substringBeforeLast('/') }
+        for ((collection, uris) in byCollection) {
+            val idToUri = uris.mapNotNull { uri ->
+                uri.substringAfterLast('/').toLongOrNull()?.let { it to uri }
+            }.toMap()
+            for (chunk in idToUri.keys.chunked(MISSING_QUERY_CHUNK)) {
+                val present = HashSet<Long>()
+                try {
+                    context.contentResolver.query(
+                        Uri.parse(collection),
+                        arrayOf(android.provider.BaseColumns._ID),
+                        "${android.provider.BaseColumns._ID} IN (${chunk.joinToString(",") { "?" }})",
+                        chunk.map { it.toString() }.toTypedArray(),
+                        null
+                    )?.use { cursor ->
+                        while (cursor.moveToNext()) present.add(cursor.getLong(0))
+                    } ?: continue
+                } catch (e: Exception) {
+                    Log.w(TAG, "Could not check MediaStore IDs in $collection", e)
+                    continue
+                }
+                chunk.filterNot { it in present }.forEach { id -> idToUri[id]?.let(missing::add) }
+            }
+        }
+        return missing
+    }
+
+    open fun readPlaylist(context: Context, playlistUri: Uri): List<MediaFileInfo> =
+        readPlaylistWithStatus(context, playlistUri).entries
+
+    open fun readPlaylistWithStatus(context: Context, playlistUri: Uri): PlaylistRead {
         val results = mutableListOf<MediaFileInfo>()
         val inputStream = try {
             context.contentResolver.openInputStream(playlistUri)
         } catch (e: SecurityException) {
             Log.e(TAG, "Permission denied reading playlist: $playlistUri", e)
-            return results
+            return PlaylistRead(results, complete = false, rewritable = false)
         } catch (e: java.io.FileNotFoundException) {
             Log.e(TAG, "Playlist file not found: $playlistUri", e)
-            return results
+            return PlaylistRead(results, complete = false, rewritable = false)
         } catch (e: IOException) {
             Log.e(TAG, "I/O error opening playlist: $playlistUri", e)
-            return results
+            return PlaylistRead(results, complete = false, rewritable = false)
         }
         if (inputStream == null) {
             Log.w(TAG, "Could not open input stream for playlist: $playlistUri")
-            return results
+            return PlaylistRead(results, complete = false, rewritable = false)
         }
+        var complete = true
+        var rewritable = true
         try {
             BufferedReader(InputStreamReader(inputStream)).use { reader ->
                 var pendingTitle: String? = null
-                reader.lineSequence().forEach { line ->
+                reader.lineSequence().forEachIndexed { index, line ->
+                    val trimmed = line.trim()
+                    if (rewritable) {
+                        rewritable = when {
+                            trimmed.isEmpty() -> true
+                            index == 0 && trimmed == "#EXTM3U" -> true
+                            trimmed.startsWith("#EXTINF:-1,") -> pendingTitle == null
+                            trimmed.startsWith("#") -> false
+                            else -> pendingTitle != null
+                        }
+                    }
                     pendingTitle = processPlaylistLine(line, pendingTitle, results)
                 }
             }
         } catch (e: IOException) {
             Log.e(TAG, "I/O error reading playlist content: $playlistUri", e)
+            complete = false
         }
-        return results
+        return PlaylistRead(results, complete, rewritable)
     }
 
     private fun processPlaylistLine(

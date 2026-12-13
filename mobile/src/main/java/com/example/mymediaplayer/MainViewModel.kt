@@ -1084,7 +1084,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         )
         viewModelScope.launch(Dispatchers.IO) {
-            val songs = playlistService.readPlaylist(getApplication(), playlist.uriString.toUri())
+            // Only re-link against a finished scan: a partial library could give a
+            // unique-but-wrong name match that would then be saved into the playlist.
+            val scan = _uiState.value.scan
+            val songs = playlistService.readPlaylistRelinked(
+                getApplication(),
+                playlist.uriString.toUri(),
+                if (scan.isScanning) emptyList() else scan.scannedFiles
+            )
             val cur = _uiState.value
             val byUri = cur.scan.scannedFiles.associateBy { it.uriString }
             val enriched = songs.map { song -> byUri[song.uriString] ?: song }
