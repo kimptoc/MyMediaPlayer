@@ -164,6 +164,42 @@ class MyMusicServiceRecentRootTest {
         assertEquals(400L, again.pendingResumePositionForTesting())
     }
 
+    // The come-back-tomorrow case: the process dies after the library loaded, before any Play.
+    @Test
+    fun savedPosition_survivesTheLibraryLoadingAndARestart() = runBlocking {
+        val restarted = restartAfterPlayingThirdSong(positionMs = 400)
+        restarted.onLibraryLoaded()
+        idle()
+
+        val again = restart(from = restarted)
+
+        assertEquals(400L, again.pendingResumePositionForTesting())
+    }
+
+    @Test
+    fun prepare_isOfferedAtStart() {
+        val state = MediaControllerCompat(service, service.sessionToken!!).playbackState
+
+        assertEquals(PlaybackStateCompat.STATE_NONE, state?.state)
+        assertNotEquals(0L, state!!.actions and PlaybackStateCompat.ACTION_PREPARE)
+    }
+
+    @Test
+    fun recentItem_mediaStoreUriBeforeTheLibraryLoads_isLastPlayed() {
+        val track = MediaFileInfo(
+            uriString = "content://media/external/audio/media/1234",
+            displayName = "content://media/external/audio/media/1234",
+            sizeBytes = 0L,
+            title = "content://media/external/audio/media/1234"
+        )
+        val field = MyMusicService::class.java.getDeclaredField("currentFileInfo").apply { isAccessible = true }
+        field.set(service, track)
+        MyMusicService::class.java.getDeclaredField("currentMediaId").apply { isAccessible = true }
+            .set(service, track.uriString)
+
+        assertEquals("Last played", service.buildRecentItems().single().description.title.toString())
+    }
+
     @Test
     fun recentItem_beforeTheLibraryLoads_isNamedFromTheFile() {
         restartAfterPlayingThirdSong()

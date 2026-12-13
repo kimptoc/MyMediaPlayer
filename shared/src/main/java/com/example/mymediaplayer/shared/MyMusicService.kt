@@ -884,7 +884,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 PlaybackStateCompat.ACTION_PLAY or
                     PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or
                     PlaybackStateCompat.ACTION_PAUSE or
-                    PlaybackStateCompat.ACTION_STOP
+                    PlaybackStateCompat.ACTION_STOP or
+                    // Lets Android Auto ask for the last song to be shown before Play (#541).
+                    PlaybackStateCompat.ACTION_PREPARE
             )
             .setState(PlaybackStateCompat.STATE_NONE, 0L, 0f, SystemClock.elapsedRealtime())
         session.setPlaybackState(playbackStateBuilder.build())
@@ -3613,8 +3615,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
     private fun teardownPlayer() {
         releaseWakeLockBetweenSongs()
         resumeOnAudioFocusGain = false
-        // No player (e.g. Stop on a restored song that never started): keep the saved position.
-        val lastPosition = if (mediaPlayer == null) pendingResumePositionMs ?: 0L else currentPositionSafeMs()
+        // Read before the player goes; with no player, the snapshot keeps the saved position.
+        val lastPosition = if (mediaPlayer == null) null else currentPositionSafeMs()
         releaseMediaPlayer()
         abandonAudioFocus()
         savePlaybackSnapshot(positionMsOverride = lastPosition)
@@ -4239,7 +4241,10 @@ class MyMusicService : MediaBrowserServiceCompat() {
         val title = listOf(track.title, track.cleanTitle, track.displayName)
             .firstOrNull { !it.isNullOrBlank() && it != track.uriString }
             ?: Uri.decode(track.uriString).substringAfterLast('/').substringAfterLast(':')
-                .substringBeforeLast('.').ifBlank { "Last played" }
+                .substringBeforeLast('.')
+                // A MediaStore URI ends in a number, which isn't a name.
+                .takeIf { name -> name.any { it.isLetter() } }
+            ?: "Last played"
         val description = MediaDescriptionCompat.Builder()
             .setMediaId(RECENT_ITEM_PREFIX + track.uriString)
             .setTitle(title)
@@ -4402,7 +4407,10 @@ class MyMusicService : MediaBrowserServiceCompat() {
     @VisibleForTesting
     internal fun savePlaybackSnapshot(positionMsOverride: Long? = null) {
         val currentUri = currentMediaId ?: currentFileInfo?.uriString
-        val position = positionMsOverride ?: currentPositionSafeMs()
+        // With no player (a restored song not yet started), keep its saved position: every save
+        // in between, such as the queue resolving once the library loads, would otherwise write 0.
+        val position = positionMsOverride
+            ?: if (mediaPlayer == null) pendingResumePositionMs ?: 0L else currentPositionSafeMs()
         val editor = getPrefs(this@MyMusicService)
             .edit()
             .putString(KEY_RESUME_MEDIA_URI, currentUri)
