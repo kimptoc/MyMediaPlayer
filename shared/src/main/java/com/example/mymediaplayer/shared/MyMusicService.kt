@@ -1916,21 +1916,18 @@ class MyMusicService : MediaBrowserServiceCompat() {
      * [persist] saves the fix back to the file; browse passes false so it stays read-only.
      */
     private fun readPlaylistTracks(playlistUri: String, persist: Boolean = true): List<MediaFileInfo> =
-        playlistService.readPlaylistRelinked(
-            this,
-            Uri.parse(playlistUri),
-            mediaCacheService.cachedFiles,
-            persist = persist
-        ).map { file ->
-            // Per-entry lookup instead of enrichFromCache's full copy of the URI index.
-            mediaCacheService.getFileByUri(file.uriString) ?: file
-        }
+        enrichFromCache(
+            playlistService.readPlaylistRelinked(
+                this,
+                Uri.parse(playlistUri),
+                mediaCacheService.cachedFiles,
+                persist = persist
+            )
+        )
 
-    private fun enrichFromCache(files: List<MediaFileInfo>): List<MediaFileInfo> {
-        if (files.isEmpty()) return files
-        val byUri = mediaCacheService.getFileIndexByUri()
-        return files.map { file -> byUri[file.uriString] ?: file }
-    }
+    /** Swaps each playlist entry for its cached copy (full metadata), one lookup per entry. */
+    private fun enrichFromCache(files: List<MediaFileInfo>): List<MediaFileInfo> =
+        files.map { file -> mediaCacheService.getFileByUri(file.uriString) ?: file }
 
     private fun enrichWithMetadata(fileInfo: MediaFileInfo): MediaFileInfo {
         val runtimeMetadata = MediaMetadataHelper.extractMetadata(this, fileInfo.uriString)
