@@ -66,6 +66,12 @@ class MyMusicServiceRecentRootTest {
         controllers.forEach { runCatching { it.destroy() } }
     }
 
+    private fun destroy(target: MyMusicService) {
+        val controller = controllers.first { it.get() === target }
+        controller.destroy()
+        controllers.remove(controller)
+    }
+
     private fun newService(): MyMusicService =
         Robolectric.buildService(MyMusicService::class.java).also { controllers += it }.create().get()
 
@@ -170,6 +176,8 @@ class MyMusicServiceRecentRootTest {
         val restarted = restartAfterPlayingThirdSong(positionMs = 400)
         restarted.onLibraryLoaded()
         idle()
+        // An orderly shutdown (app closed, unbound) saves the snapshot once more.
+        destroy(restarted)
 
         val again = restart(from = restarted)
 
@@ -198,6 +206,16 @@ class MyMusicServiceRecentRootTest {
             .set(service, track.uriString)
 
         assertEquals("Last played", service.buildRecentItems().single().description.title.toString())
+    }
+
+    @Test
+    fun recentItem_fileNamedWithDigits_keepsItsName() {
+        val uri = "content://com.android.externalstorage.documents/document/primary%3AMusic%2F1989.mp3"
+        val track = MediaFileInfo(uriString = uri, displayName = uri, sizeBytes = 0L, title = uri)
+        MyMusicService::class.java.getDeclaredField("currentFileInfo").apply { isAccessible = true }.set(service, track)
+        MyMusicService::class.java.getDeclaredField("currentMediaId").apply { isAccessible = true }.set(service, uri)
+
+        assertEquals("1989", service.buildRecentItems().single().description.title.toString())
     }
 
     @Test

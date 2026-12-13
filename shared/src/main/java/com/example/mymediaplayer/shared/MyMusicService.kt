@@ -988,7 +988,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
 
     override fun onDestroy() {
         cancelMissingSkip()
-        val lastPosition = currentPositionSafeMs()
+        // With no player the snapshot keeps the saved position (a restored song not yet played).
+        val lastPosition = if (mediaPlayer == null) null else currentPositionSafeMs()
         savePlaybackSnapshot(positionMsOverride = lastPosition)
         // Gets a pending queue write onto disk before the process might be killed; returns at
         // once when nothing is pending.
@@ -4242,8 +4243,12 @@ class MyMusicService : MediaBrowserServiceCompat() {
             .firstOrNull { !it.isNullOrBlank() && it != track.uriString }
             ?: Uri.decode(track.uriString).substringAfterLast('/').substringAfterLast(':')
                 .substringBeforeLast('.')
-                // A MediaStore URI ends in a number, which isn't a name.
-                .takeIf { name -> name.any { it.isLetter() } }
+                .takeIf { name ->
+                    // A MediaStore URI ends in the song's ID, which isn't a name; a file can
+                    // still be called "1989".
+                    name.isNotBlank() &&
+                        !(Uri.parse(track.uriString).authority == MediaStore.AUTHORITY && name.all { it.isDigit() })
+                }
             ?: "Last played"
         val description = MediaDescriptionCompat.Builder()
             .setMediaId(RECENT_ITEM_PREFIX + track.uriString)
