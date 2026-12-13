@@ -275,12 +275,11 @@ open class PlaylistService {
 
     /**
      * True only when [uri] is known to have no document. For a document inside a granted tree
-     * (as the app's playlists are), the tree is listed and the document must be absent from it;
-     * any failed listing means not known to be gone. The provider's own answer can't be used
-     * there: ExternalStorageProvider reports a missing file as a bare IllegalArgumentException,
-     * its FileNotFoundException cause lost on the way across processes. Otherwise only a query
-     * that fails with a FileNotFoundException (or an IllegalArgumentException caused by one, as
-     * an in-process provider reports it) means gone; an empty result proves nothing.
+     * (as the app's playlists are), two signals are needed (see [isMissingFromTree]): querying
+     * the document fails the way a missing file does, and a listing of its folder works and
+     * doesn't contain it. A failed listing, or any other kind of query failure, means not known
+     * to be gone. Otherwise only a query that fails with a FileNotFoundException (or an
+     * IllegalArgumentException caused by one) means gone; an empty result proves nothing.
      */
     internal open fun isDocumentGone(context: Context, uri: Uri): Boolean {
         val treeId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
@@ -303,8 +302,10 @@ open class PlaylistService {
     }
 
     /**
-     * True when [documentId] is missing from the tree [treeId]: the document itself can't be
-     * queried, and a listing of its folder works and doesn't contain it. Both are needed, as some
+     * True when [documentId] is missing from the tree [treeId]: querying the document fails with
+     * a FileNotFoundException or IllegalArgumentException (ExternalStorageProvider reports a
+     * missing file as a bare IllegalArgumentException across processes, its cause lost), and a
+     * listing of its folder works and doesn't contain it. Both are needed, as some
      * providers answer a listing they can't really do with an empty result. For path-style IDs
      * (ExternalStorageProvider's "primary:Music/sub/p.m3u") only the parent folder is listed;
      * otherwise the tree is walked, up to [MAX_TREE_FOLDERS_TO_LIST] folders.
@@ -315,10 +316,14 @@ open class PlaylistService {
                 uri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null
             )?.close()
             false
-        } catch (e: SecurityException) {
-            false
-        } catch (e: Exception) {
+        } catch (e: java.io.FileNotFoundException) {
             true
+        } catch (e: IllegalArgumentException) {
+            // How ExternalStorageProvider reports a missing file across processes.
+            true
+        } catch (e: Exception) {
+            // Couldn't ask (permission, unsupported, provider died): not known to be gone.
+            false
         }
         if (!documentQueryFails) return false
 
