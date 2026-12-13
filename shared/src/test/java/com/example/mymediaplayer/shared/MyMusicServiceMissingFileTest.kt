@@ -7,7 +7,6 @@ import android.support.v4.media.session.PlaybackStateCompat
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,7 +56,56 @@ class MyMusicServiceMissingFileTest {
         assertEquals(0, queueIndex(service))
         assertEquals(present.uriString, currentMediaId(service))
         assertEquals(0, field<Int>(service, "consecutivePlaybackErrors"))
-        assertNotEquals(PlaybackStateCompat.STATE_ERROR, state(service))
+        assertEquals(PlaybackStateCompat.STATE_PLAYING, state(service))
+    }
+
+    @Test
+    fun spokenNoticeThatNeverFinishes_stillMovesOnAfterItsTimeout() {
+        val service = newService()
+        val gone = track("content://media/external/audio/media/1", "gone.mp3")
+        val next = track("content://media/external/audio/media/2", "next.mp3")
+        markMissing(service, gone)
+        markPlayable(service, next)
+        setQueue(service, listOf(gone, next), index = 0)
+        // Voice intros on, with a TTS engine that never reports finishing.
+        setField(service, "trackVoiceIntroEnabled", true)
+        setField(service, "textToSpeech", android.speech.tts.TextToSpeech(service) {})
+        setField(service, "ttsReady", true)
+
+        playTrack(service, gone)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(gone.uriString, currentMediaId(service))
+
+        // What the announcement timeout does.
+        service.skipPendingAnnouncement()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(next.uriString, currentMediaId(service))
+        // The next song's own intro stalls the same way; once it times out, the song plays.
+        service.skipPendingAnnouncement()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(PlaybackStateCompat.STATE_PLAYING, state(service))
+    }
+
+    @Test
+    fun pauseWhileMovingOn_cancelsTheMove_andPlayResumesTheNextSong() {
+        val service = newService()
+        val gone = track("content://media/external/audio/media/1", "gone.mp3")
+        val next = track("content://media/external/audio/media/2", "next.mp3")
+        markMissing(service, gone)
+        markPlayable(service, next)
+        setQueue(service, listOf(gone, next), index = 0)
+
+        playTrack(service, gone)
+        service.handlePauseForTesting()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(gone.uriString, currentMediaId(service))
+        assertEquals(PlaybackStateCompat.STATE_PAUSED, state(service))
+
+        service.handlePlayForTesting()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(next.uriString, currentMediaId(service))
     }
 
     @Test
@@ -165,6 +213,8 @@ class MyMusicServiceMissingFileTest {
         setQueue(service, listOf(broken, next), index = 0)
 
         playTrack(service, broken)
+        // Counted before the next song prepares and resets the count.
+        assertEquals(1, field<Int>(service, "consecutivePlaybackErrors"))
         shadowOf(Looper.getMainLooper()).idle()
 
         // Not missing, so it stays in the queue and the existing error skip applies.

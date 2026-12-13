@@ -442,6 +442,10 @@ class MediaCacheService {
     val cachedFilesCount: Int
         get() = synchronized(cacheLock) { _cachedFiles.size }
 
+    /** The cached files called [displayName], found without copying the whole library. */
+    fun filesNamed(displayName: String): List<MediaFileInfo> =
+        synchronized(cacheLock) { _cachedFiles.filter { it.displayName == displayName } }
+
     fun hasCachedFiles(): Boolean = synchronized(cacheLock) { _cachedFiles.isNotEmpty() }
 
     val cachedMusicFiles: List<MediaFileInfo>
