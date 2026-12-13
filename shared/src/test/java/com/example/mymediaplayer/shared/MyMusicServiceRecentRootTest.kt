@@ -185,6 +185,27 @@ class MyMusicServiceRecentRootTest {
     }
 
     @Test
+    fun savedPosition_survivesClosingWhileTheSongIsStillPreparing() = runBlocking {
+        val restarted = restartAfterPlayingThirdSong(positionMs = 400)
+        restarted.onLibraryLoaded()
+        idle()
+        // Song 3 takes 5 s to prepare; idle() doesn't advance the clock, so it is still
+        // preparing when the app closes.
+        ShadowMediaPlayer.addMediaInfo(
+            DataSource.toDataSource(restarted, Uri.parse(songs[2].uriString)),
+            ShadowMediaPlayer.MediaInfo(1000, 5000)
+        )
+        restarted.handlePlayForTesting()
+        idle()
+        assertEquals(songs[2].uriString, restarted.currentMediaIdForTesting())
+        destroy(restarted)
+
+        val again = restart(from = restarted)
+
+        assertEquals(400L, again.pendingResumePositionForTesting())
+    }
+
+    @Test
     fun prepare_isOfferedAtStart() {
         val state = MediaControllerCompat(service, service.sessionToken!!).playbackState
 

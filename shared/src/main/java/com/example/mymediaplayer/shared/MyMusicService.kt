@@ -988,9 +988,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
 
     override fun onDestroy() {
         cancelMissingSkip()
-        // With no player the snapshot keeps the saved position (a restored song not yet played).
-        val lastPosition = if (mediaPlayer == null) null else currentPositionSafeMs()
-        savePlaybackSnapshot(positionMsOverride = lastPosition)
+        savePlaybackSnapshot(positionMsOverride = positionToSaveMs())
         // Gets a pending queue write onto disk before the process might be killed; returns at
         // once when nothing is pending.
         queueStore.flush()
@@ -3616,8 +3614,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
     private fun teardownPlayer() {
         releaseWakeLockBetweenSongs()
         resumeOnAudioFocusGain = false
-        // Read before the player goes; with no player, the snapshot keeps the saved position.
-        val lastPosition = if (mediaPlayer == null) null else currentPositionSafeMs()
+        // Read before the player goes.
+        val lastPosition = positionToSaveMs()
         releaseMediaPlayer()
         abandonAudioFocus()
         savePlaybackSnapshot(positionMsOverride = lastPosition)
@@ -4412,10 +4410,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     @VisibleForTesting
     internal fun savePlaybackSnapshot(positionMsOverride: Long? = null) {
         val currentUri = currentMediaId ?: currentFileInfo?.uriString
-        // With no player (a restored song not yet started), keep its saved position: every save
-        // in between, such as the queue resolving once the library loads, would otherwise write 0.
-        val position = positionMsOverride
-            ?: if (mediaPlayer == null) pendingResumePositionMs ?: 0L else currentPositionSafeMs()
+        val position = positionMsOverride ?: positionToSaveMs()
         val editor = getPrefs(this@MyMusicService)
             .edit()
             .putString(KEY_RESUME_MEDIA_URI, currentUri)
@@ -4442,6 +4437,12 @@ class MyMusicService : MediaBrowserServiceCompat() {
         }
         editor.apply()
     }
+
+    /**
+     * The position a snapshot should keep. Until the player has prepared and sought to it, the
+     * saved resume position still stands: no player yet, or one still preparing, reads 0.
+     */
+    private fun positionToSaveMs(): Long = pendingResumePositionMs ?: currentPositionSafeMs()
 
     private fun currentPositionSafeMs(): Long =
         runCatching { mediaPlayer?.currentPosition?.toLong() ?: 0L }.getOrDefault(0L)
