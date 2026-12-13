@@ -243,3 +243,62 @@ class PlaylistServiceDeleteFallbackExceptionTest {
         assertTrue(ShadowSingleDocumentFileFallbackException.deleteCalled)
     }
 }
+
+/** Refuses deletes, and reports the document missing the way ExternalStorageProvider does. */
+class MockDocumentsProviderMissingFile : ContentProvider() {
+    override fun onCreate() = true
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? =
+        throw IllegalArgumentException(
+            "Failed to determine if child of parent",
+            java.io.FileNotFoundException("Missing file for primary:MMP-playlists/gone.m3u")
+        )
+    override fun getType(uri: Uri): String? = null
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    override fun call(method: String, arg: String?, extras: android.os.Bundle?): android.os.Bundle? =
+        throw IllegalArgumentException(
+            "Failed to determine if child of parent",
+            java.io.FileNotFoundException("Missing file for primary:MMP-playlists/gone.m3u")
+        )
+}
+
+/** Refuses deletes and queries with a permission error: the file may well still be there. */
+class MockDocumentsProviderNoPermission : ContentProvider() {
+    override fun onCreate() = true
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? =
+        throw SecurityException("No permission")
+    override fun getType(uri: Uri): String? = null
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    override fun call(method: String, arg: String?, extras: android.os.Bundle?): android.os.Bundle? =
+        throw SecurityException("No permission")
+}
+
+/** #539: deleting a playlist whose file was already removed outside the app. */
+@RunWith(RobolectricTestRunner::class)
+class PlaylistServiceDeleteMissingFileTest {
+
+    @Test
+    fun deletePlaylist_fileAlreadyGone_countsAsDeleted() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        Robolectric.buildContentProvider(MockDocumentsProviderMissingFile::class.java)
+            .create(ProviderInfo().apply { authority = "missing_file" }).get()
+
+        val result = PlaylistService().deletePlaylist(context, Uri.parse("content://missing_file/gone.m3u"))
+
+        assertTrue(result)
+    }
+
+    @Test
+    fun deletePlaylist_permissionError_stillFails() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        Robolectric.buildContentProvider(MockDocumentsProviderNoPermission::class.java)
+            .create(ProviderInfo().apply { authority = "no_permission" }).get()
+
+        val result = PlaylistService().deletePlaylist(context, Uri.parse("content://no_permission/kept.m3u"))
+
+        assertFalse(result)
+    }
+}

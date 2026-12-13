@@ -1016,7 +1016,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 getApplication(),
                 uri,
                 playlist.displayName,
-                treeUri
+                resolvePlaylistTreeUri()
             )
             val current = _uiState.value
             if (!success) {

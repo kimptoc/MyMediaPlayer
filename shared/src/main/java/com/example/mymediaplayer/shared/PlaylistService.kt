@@ -260,9 +260,31 @@ open class PlaylistService {
             }
         }
 
+        // Already gone (deleted outside the app while it was listed): the provider refuses to
+        // delete a missing file, but the playlist is no more, so the delete has done its job.
+        if (isDocumentGone(context, playlistUri)) {
+            Log.w(TAG, "Playlist file already gone, treating as deleted: $playlistUri")
+            return true
+        }
+
         Log.e(TAG, "All delete strategies failed for playlist: $playlistUri")
         return false
     }
+
+    /**
+     * True only when the provider says [uri] has no document: a query that finds no row, or one
+     * that fails with a FileNotFoundException (directly or as the cause, as ExternalStorageProvider
+     * reports a missing file). Any other failure, such as lost permission, means not known to
+     * be gone.
+     */
+    internal open fun isDocumentGone(context: Context, uri: Uri): Boolean =
+        try {
+            context.contentResolver.query(
+                uri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null
+            )?.use { it.count == 0 } ?: false
+        } catch (e: Exception) {
+            generateSequence<Throwable>(e) { it.cause }.any { it is java.io.FileNotFoundException }
+        }
 
     internal fun deleteFromTreeRoot(root: DocumentFile?, displayName: String?): Boolean {
         if (root == null || displayName.isNullOrBlank()) return false
