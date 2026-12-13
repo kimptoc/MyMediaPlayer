@@ -487,6 +487,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun resolvePlaylistTreeUri(): Uri? = playlistTreeUri ?: treeUri
 
+    /** Sets the playlist save folder without importing from it. */
+    @androidx.annotation.VisibleForTesting
+    internal fun setPlaylistTreeUriForTesting(uri: Uri?) {
+        playlistTreeUri = uri
+    }
+
     private fun importPlaylistsFromSaveFolder(uri: Uri, showMessage: Boolean = true) {
         viewModelScope.launch(Dispatchers.IO) {
             val imported = playlistService.listPlaylistsInTree(getApplication(), uri)
@@ -1016,7 +1022,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 getApplication(),
                 uri,
                 playlist.displayName,
-                treeUri
+                resolvePlaylistTreeUri()
             )
             val current = _uiState.value
             if (!success) {

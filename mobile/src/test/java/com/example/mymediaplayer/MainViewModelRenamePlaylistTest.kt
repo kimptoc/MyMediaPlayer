@@ -37,6 +37,7 @@ class MockRenamePlaylistService : PlaylistService() {
     var passedWriteFiles: List<MediaFileInfo>? = null
     var passedWriteName: String? = null
     var passedDeleteUri: Uri? = null
+    @Volatile var passedDeleteTree: Uri? = null
 
     override fun renamePlaylist(context: Context, playlistUri: Uri, newName: String): PlaylistInfo? {
         renamePlaylistCalled = true
@@ -70,8 +71,9 @@ class MockRenamePlaylistService : PlaylistService() {
         displayName: String?,
         treeUri: Uri?
     ): Boolean {
-        deletePlaylistCalled = true
         passedDeleteUri = playlistUri
+        passedDeleteTree = treeUri
+        deletePlaylistCalled = true
         return deletePlaylistResult
     }
 }
@@ -97,6 +99,24 @@ class MainViewModelRenamePlaylistTest {
             .edit()
             .clear()
             .commit()
+    }
+
+    // #539: the name-lookup fallback searches the playlist save folder, not the music folder.
+    @Test
+    fun deletePlaylist_searchesThePlaylistSaveFolder() {
+        val musicTree = Uri.parse("content://tree/music")
+        val playlistTree = Uri.parse("content://tree/playlists")
+        viewModel.setTreeUri(musicTree)
+        viewModel.setPlaylistTreeUriForTesting(playlistTree)
+
+        viewModel.deletePlaylist(PlaylistInfo("content://test/p.m3u", "p.m3u"))
+
+        // Runs on the IO dispatcher.
+        val deadline = System.currentTimeMillis() + 5_000
+        while (mockService.passedDeleteTree == null && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10)
+        }
+        assertEquals(playlistTree, mockService.passedDeleteTree)
     }
 
     @Test
