@@ -312,6 +312,8 @@ class MockTreeProvider : ContentProvider() {
     companion object {
         var children: List<Pair<String, String>> = emptyList()
         var listingFails = false
+        // When set, every document answers a query, whatever the listing says.
+        var documentsAnswer = false
         val deleteCalls = mutableListOf<String?>()
     }
     override fun onCreate() = true
@@ -319,7 +321,7 @@ class MockTreeProvider : ContentProvider() {
         if (uri.lastPathSegment != "children") {
             // A listed document answers with its name; any other is missing.
             val id = android.provider.DocumentsContract.getDocumentId(uri)
-            if (children.none { it.first == id }) {
+            if (!documentsAnswer && children.none { it.first == id }) {
                 throw IllegalArgumentException("Failed to determine if $id is child of root")
             }
             return android.database.MatrixCursor(
@@ -361,6 +363,7 @@ class PlaylistServiceDeleteMissingTreeFileTest {
     @Before
     fun setUp() {
         MockTreeProvider.listingFails = false
+        MockTreeProvider.documentsAnswer = false
         Robolectric.buildContentProvider(MockTreeProvider::class.java)
             .create(ProviderInfo().apply { authority = "tree_test" }).get()
     }
@@ -379,6 +382,16 @@ class PlaylistServiceDeleteMissingTreeFileTest {
     @Test
     fun deletePlaylist_stillListedInItsFolder_fails() {
         MockTreeProvider.children = listOf("root/gone.m3u" to "audio/x-mpegurl")
+
+        assertFalse(PlaylistService().deletePlaylist(ApplicationProvider.getApplicationContext(), playlistUri))
+    }
+
+    // Some providers answer a listing they can't really do with nothing; the document still
+    // answering a query shows it is there.
+    @Test
+    fun deletePlaylist_emptyListingButDocumentAnswers_fails() {
+        MockTreeProvider.children = emptyList()
+        MockTreeProvider.documentsAnswer = true
 
         assertFalse(PlaylistService().deletePlaylist(ApplicationProvider.getApplicationContext(), playlistUri))
     }
@@ -433,6 +446,7 @@ class PlaylistServiceDeleteFromTreeRootTest {
     @Before
     fun setUp() {
         MockTreeProvider.listingFails = false
+        MockTreeProvider.documentsAnswer = false
         MockTreeProvider.deleteCalls.clear()
         MockTreeProvider.children = listOf("root/Rock.m3u" to "audio/x-mpegurl")
         Robolectric.buildContentProvider(MockTreeProvider::class.java)
@@ -456,5 +470,30 @@ class PlaylistServiceDeleteFromTreeRootTest {
         PlaylistService().deleteFromTreeRoot(root(), "Rock.m3u", docUri("root/Rock.m3u"))
 
         assertTrue(MockTreeProvider.deleteCalls.isNotEmpty())
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
+class PlaylistServiceDeleteFromTreeRootPlainUriTest {
+
+    // A plain (non-document) URI can't be confirmed as the file the name lookup found.
+    @Test
+    fun deleteFromTreeRoot_plainUri_isNotDeleted() {
+        MockTreeProvider.listingFails = false
+        MockTreeProvider.documentsAnswer = false
+        MockTreeProvider.deleteCalls.clear()
+        MockTreeProvider.children = listOf("root/Rock.m3u" to "audio/x-mpegurl")
+        Robolectric.buildContentProvider(MockTreeProvider::class.java)
+            .create(ProviderInfo().apply { authority = "tree_test" }).get()
+        val root = DocumentFile.fromTreeUri(
+            ApplicationProvider.getApplicationContext(),
+            android.provider.DocumentsContract.buildTreeDocumentUri("tree_test", "root")
+        )
+
+        val result = PlaylistService().deleteFromTreeRoot(root, "Rock.m3u", Uri.parse("content://tree_test/Rock.m3u"))
+
+        assertFalse(result)
+        assertTrue(MockTreeProvider.deleteCalls.isEmpty())
     }
 }

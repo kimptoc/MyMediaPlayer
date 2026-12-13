@@ -302,19 +302,42 @@ open class PlaylistService {
         }
     }
 
-    /** Lists the tree [treeId] under [uri]'s authority; true when [documentId] isn't in it. */
+    /**
+     * True when [documentId] is missing from the tree [treeId]: the document itself can't be
+     * queried, and a listing of its folder works and doesn't contain it. Both are needed, as some
+     * providers answer a listing they can't really do with an empty result. For path-style IDs
+     * (ExternalStorageProvider's "primary:Music/sub/p.m3u") only the parent folder is listed;
+     * otherwise the tree is walked, up to [MAX_TREE_FOLDERS_TO_LIST] folders.
+     */
     private fun isMissingFromTree(context: Context, uri: Uri, treeId: String, documentId: String): Boolean {
+        val documentQueryFails = try {
+            context.contentResolver.query(
+                uri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null
+            )?.close()
+            false
+        } catch (e: SecurityException) {
+            false
+        } catch (e: Exception) {
+            true
+        }
+        if (!documentQueryFails) return false
+
         val treeUri = DocumentsContract.buildTreeDocumentUri(uri.authority, treeId)
         val projection = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_MIME_TYPE
         )
-        val pending = ArrayDeque<String>().apply { add(treeId) }
+        val parentId = documentId.substringBeforeLast('/', missingDelimiterValue = "")
+            .takeIf { it.isNotEmpty() && (it == treeId || it.startsWith("$treeId/")) }
+        val pending = ArrayDeque<String>().apply { add(parentId ?: treeId) }
+        val walk = parentId == null
         var listed = 0
         try {
             while (pending.isNotEmpty()) {
-                // A playlist folder is small; a huge tree isn't worth walking to prove a negative.
-                if (++listed > MAX_TREE_FOLDERS_TO_LIST) return false
+                if (++listed > MAX_TREE_FOLDERS_TO_LIST) {
+                    Log.w(TAG, "Stopped after $MAX_TREE_FOLDERS_TO_LIST folders looking for $documentId in $treeId")
+                    return false
+                }
                 val parent = pending.removeFirst()
                 val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parent)
                 val cursor = context.contentResolver.query(children, projection, null, null, null)
@@ -323,7 +346,7 @@ open class PlaylistService {
                     while (it.moveToNext()) {
                         val id = it.getString(0) ?: continue
                         if (id == documentId) return false
-                        if (it.getString(1) == DocumentsContract.Document.MIME_TYPE_DIR) pending.add(id)
+                        if (walk && it.getString(1) == DocumentsContract.Document.MIME_TYPE_DIR) pending.add(id)
                     }
                 }
             }
@@ -335,9 +358,11 @@ open class PlaylistService {
     }
 
     /**
-     * Deletes the file called [displayName] at the top of [root]. When [playlistUri] names a
-     * document, the match must be that same document, so a same-named playlist in another
-     * folder is never deleted in its place.
+     * Deletes the file called [displayName] at the top of [root], only if it is the playlist
+     * [playlistUri] names: same authority and document ID (the tree may differ, as a playlist
+     * found under the music folder can be reached from the save folder too). When [playlistUri]
+     * has no readable document ID nothing is deleted, so a same-named playlist in another folder
+     * is never deleted in its place.
      */
     internal fun deleteFromTreeRoot(
         root: DocumentFile?,
@@ -346,11 +371,11 @@ open class PlaylistService {
     ): Boolean {
         if (root == null || displayName.isNullOrBlank()) return false
         val match = root.findFile(displayName) ?: return false
-        val wantedId = playlistUri?.let { runCatching { DocumentsContract.getDocumentId(it) }.getOrNull() }
-        if (wantedId != null) {
+        if (playlistUri != null) {
+            val wantedId = runCatching { DocumentsContract.getDocumentId(playlistUri) }.getOrNull()
             val matchId = runCatching { DocumentsContract.getDocumentId(match.uri) }.getOrNull()
-            if (matchId != wantedId) {
-                Log.w(TAG, "Not deleting ${match.uri}: same name as $playlistUri but a different file")
+            if (wantedId == null || wantedId != matchId || playlistUri.authority != match.uri.authority) {
+                Log.w(TAG, "Not deleting ${match.uri}: can't confirm it is $playlistUri")
                 return false
             }
         }
