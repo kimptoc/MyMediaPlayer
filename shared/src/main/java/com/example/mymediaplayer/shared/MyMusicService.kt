@@ -129,6 +129,21 @@ class MyMusicService : MediaBrowserServiceCompat() {
         // a song starts as soon as the main looper is idled.
         @VisibleForTesting
         internal var metadataDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+        // Whether a song's file has gone (#535). MediaPlayer swallows the FileNotFoundException
+        // for a removed MediaStore item and throws a bare "setDataSource failed" IOException, so
+        // a read error is followed by asking the provider for the file. Tests swap this out.
+        @VisibleForTesting
+        internal var isFileMissing: (Context, Uri) -> Boolean = { context, uri ->
+            try {
+                context.contentResolver.openFileDescriptor(uri, "r")?.close()
+                false
+            } catch (_: java.io.FileNotFoundException) {
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
         private const val KEY_TRACK_VOICE_OUTRO_ENABLED = "track_voice_outro_enabled"
         private const val KEY_DEBUG_CLOUD_ANNOUNCEMENTS = "debug_cloud_announcements"
         private const val KEY_SEARCH_HISTORY = "search_history"
@@ -2063,7 +2078,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
 
     private fun handleMediaPlayerSetupError(e: Exception, player: MediaPlayer, fileInfo: MediaFileInfo) {
-        if (e is java.io.FileNotFoundException) {
+        val missing = e is java.io.FileNotFoundException ||
+            (e is java.io.IOException && isFileMissing(this, Uri.parse(fileInfo.uriString)))
+        if (missing) {
             try { player.release() } catch (_: Exception) {}
             mediaPlayer = null
             handleMissingTrack(fileInfo)

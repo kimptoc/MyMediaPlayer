@@ -24,9 +24,12 @@ import java.io.FileNotFoundException
 @Config(sdk = [33])
 class MyMusicServiceMissingFileTest {
 
+    private val missingUris = mutableSetOf<String>()
+
     @Before
     fun setup() {
         MyMusicService.metadataDispatcher = Dispatchers.Unconfined
+        MyMusicService.isFileMissing = { _, uri -> uri.toString() in missingUris }
         EncryptedPrefsManager.clearCacheForTesting()
         MyMusicService.clearPrefsCacheForTesting()
     }
@@ -34,6 +37,7 @@ class MyMusicServiceMissingFileTest {
     @After
     fun reset() {
         MyMusicService.metadataDispatcher = Dispatchers.IO
+        MyMusicService.isFileMissing = { _, _ -> false }
     }
 
     @Test
@@ -130,6 +134,25 @@ class MyMusicServiceMissingFileTest {
     }
 
     @Test
+    fun fileNotFoundFromThePlayer_isTreatedAsMissing() {
+        val service = newService()
+        val gone = track("content://media/external/audio/media/1", "gone.mp3")
+        val next = track("content://media/external/audio/media/2", "next.mp3")
+        ShadowMediaPlayer.addException(
+            DataSource.toDataSource(service, Uri.parse(gone.uriString)),
+            FileNotFoundException("No item at ${gone.uriString}")
+        )
+        markPlayable(service, next)
+        setQueue(service, listOf(gone, next), index = 0)
+
+        playTrack(service, gone)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(listOf(next), queue(service))
+        assertEquals(next.uriString, currentMediaId(service))
+    }
+
+    @Test
     fun otherReadErrors_stillCountAsPlaybackErrors() {
         val service = newService()
         val broken = track("content://media/external/audio/media/1", "broken.mp3")
@@ -155,10 +178,12 @@ class MyMusicServiceMissingFileTest {
     private fun track(uri: String, name: String) =
         MediaFileInfo(uriString = uri, displayName = name, sizeBytes = 1L)
 
+    // As on a device: MediaPlayer reports a bare IOException, and the provider has no file.
     private fun markMissing(service: MyMusicService, file: MediaFileInfo) {
+        missingUris += file.uriString
         ShadowMediaPlayer.addException(
             DataSource.toDataSource(service, Uri.parse(file.uriString)),
-            FileNotFoundException("No item at ${file.uriString}")
+            java.io.IOException("setDataSource failed.: status=0x80000000")
         )
     }
 
