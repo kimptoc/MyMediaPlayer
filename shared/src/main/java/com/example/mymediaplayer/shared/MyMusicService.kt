@@ -503,6 +503,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             val resolvedMediaId = mediaId ?: return
             if (resolvedMediaId.startsWith(RECENT_ITEM_PREFIX)) {
                 // The "last played" item: carry on where it stopped, like Play.
+                playJob?.cancel()
                 onPlay()
                 return
             }
@@ -518,8 +519,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
 
         override fun onPrepare() {
             // Get the last song ready to show, without playing it (#541).
+            // If the library hasn't loaded yet, onLibraryLoaded publishes it once it has.
             Log.d("MyMusicService", "callback.onPrepare()")
-            if (mediaCacheService.hasCachedFiles()) resolvePendingQueueIfNeeded()
             publishRestoredState()
         }
 
@@ -906,8 +907,6 @@ class MyMusicService : MediaBrowserServiceCompat() {
         mark("announcementPreGenerator built")
 
         restorePlaybackSnapshot()
-        // With the cache already loaded, show the restored song now; otherwise onLibraryLoaded does.
-        if (mediaCacheService.hasCachedFiles()) publishRestoredState()
         mark("restorePlaybackSnapshot done")
         loadCachedTreeIfAvailable()
         mark("loadCachedTreeIfAvailable returned (isScanning=$isScanning, cachedFiles=${mediaCacheService.cachedFilesCount})")
@@ -3614,7 +3613,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
     private fun teardownPlayer() {
         releaseWakeLockBetweenSongs()
         resumeOnAudioFocusGain = false
-        val lastPosition = currentPositionSafeMs()
+        // No player (e.g. Stop on a restored song that never started): keep the saved position.
+        val lastPosition = if (mediaPlayer == null) pendingResumePositionMs ?: 0L else currentPositionSafeMs()
         releaseMediaPlayer()
         abandonAudioFocus()
         savePlaybackSnapshot(positionMsOverride = lastPosition)
@@ -3723,7 +3723,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
 
         val seekActions = if (canSeek) PlaybackStateCompat.ACTION_SEEK_TO else 0L
         val repeatActions = PlaybackStateCompat.ACTION_SET_REPEAT_MODE
-        val prepareActions = if (state != PlaybackStateCompat.STATE_PLAYING) PlaybackStateCompat.ACTION_PREPARE else 0L
+        // Prepare only does something before any state is published (see publishRestoredState).
+        val prepareActions = if (state == PlaybackStateCompat.STATE_NONE) PlaybackStateCompat.ACTION_PREPARE else 0L
         return baseActions or queueActions or seekActions or repeatActions or prepareActions
     }
 
@@ -3780,8 +3781,21 @@ class MyMusicService : MediaBrowserServiceCompat() {
             builder.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, bitmap)
         }
         val metadata = builder.build()
+        // Reading tags and artwork takes a while; if another song has become current since,
+        // this one's details mustn't replace its.
+        if (currentMediaId != fileInfo.uriString) return
         lastMetadata = metadata
         session.setMetadata(metadata)
+        refreshNotificationAfterMetadata()
+    }
+
+    /**
+     * Brings the now-playing notification up to date with new details, only when there is a
+     * player: a restored song nobody has played this session (#541) mustn't post one.
+     */
+    @VisibleForTesting
+    internal fun refreshNotificationAfterMetadata() {
+        if (mediaPlayer == null) return
         updateNowPlayingNotification(lastPlaybackState()?.state ?: PlaybackStateCompat.STATE_NONE)
     }
 
@@ -4205,6 +4219,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
     @VisibleForTesting
     internal fun lastMetadataForTesting(): MediaMetadataCompat? = lastMetadata
 
+    @VisibleForTesting
+    internal fun pendingResumePositionForTesting(): Long? = pendingResumePositionMs
+
     /** The saved song to resume, if any: the queue's current song, or the last one played. */
     private fun resumableTrack(): MediaFileInfo? {
         if (queueFinished) return null
@@ -4218,14 +4235,16 @@ class MyMusicService : MediaBrowserServiceCompat() {
     @VisibleForTesting
     internal fun buildRecentItems(): List<MediaItem> {
         val track = resumableTrack() ?: return emptyList()
-        // Before the cache loads, a restored song may only know its URI; its file name reads better.
-        val title = track.title?.takeIf { it.isNotBlank() && it != track.uriString }
-            ?: track.cleanTitle.takeIf { it.isNotBlank() && it != track.uriString }
-            ?: track.displayName
+        // Before the cache loads, a restored song may only know its URI: use the file name in it.
+        val title = listOf(track.title, track.cleanTitle, track.displayName)
+            .firstOrNull { !it.isNullOrBlank() && it != track.uriString }
+            ?: Uri.decode(track.uriString).substringAfterLast('/').substringAfterLast(':')
+                .substringBeforeLast('.').ifBlank { "Last played" }
         val description = MediaDescriptionCompat.Builder()
             .setMediaId(RECENT_ITEM_PREFIX + track.uriString)
             .setTitle(title)
             .setSubtitle(track.artist)
+            .setIconUri(resourceIconUri(R.drawable.ic_album_placeholder))
             .build()
         return listOf(MediaItem(description, MediaItem.FLAG_PLAYABLE))
     }

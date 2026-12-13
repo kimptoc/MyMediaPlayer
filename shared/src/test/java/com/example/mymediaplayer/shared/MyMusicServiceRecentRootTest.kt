@@ -37,6 +37,7 @@ import org.robolectric.shadows.util.DataSource
 class MyMusicServiceRecentRootTest {
 
     private lateinit var service: MyMusicService
+    private val controllers = mutableListOf<org.robolectric.android.controller.ServiceController<MyMusicService>>()
 
     private val songs = (1..5).map {
         MediaFileInfo(
@@ -54,7 +55,7 @@ class MyMusicServiceRecentRootTest {
         MyMusicService.metadataDispatcher = Dispatchers.Unconfined
         EncryptedPrefsManager.clearCacheForTesting()
         MyMusicService.clearPrefsCacheForTesting()
-        service = Robolectric.buildService(MyMusicService::class.java).create().get()
+        service = newService()
         songs.forEach { service.mediaCacheService.addFile(it) }
         registerPlayableSongs(service)
     }
@@ -62,7 +63,11 @@ class MyMusicServiceRecentRootTest {
     @After
     fun reset() {
         MyMusicService.metadataDispatcher = Dispatchers.IO
+        controllers.forEach { runCatching { it.destroy() } }
     }
+
+    private fun newService(): MyMusicService =
+        Robolectric.buildService(MyMusicService::class.java).also { controllers += it }.create().get()
 
     @Test
     fun recentRoot_withNothingSaved_isNull() {
@@ -111,6 +116,10 @@ class MyMusicServiceRecentRootTest {
         assertEquals(PlaybackStateCompat.STATE_PAUSED, controller.playbackState?.state)
         // Robolectric's session doesn't hand metadata on to controllers; read what was published.
         assertEquals("Song 3", restarted.lastMetadataForTesting()?.getString(MediaMetadataCompat.METADATA_KEY_TITLE))
+        // The full tags and artwork arrive later and end by refreshing the notification; with no
+        // player that must post nothing. (Under Robolectric the artwork lookup never finishes, so
+        // that step is driven directly.)
+        restarted.refreshNotificationAfterMetadata()
         val notifications = restarted.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         assertEquals(0, shadowOf(notifications).allNotifications.size)
     }
@@ -132,19 +141,52 @@ class MyMusicServiceRecentRootTest {
     }
 
     @Test
-    fun prepare_isOfferedWhenNotPlaying() {
+    fun prepare_isOfferedOnlyBeforeAnyState() {
+        val none = service.resolvePlaybackActions(PlaybackStateCompat.STATE_NONE, 5, 2, canSeek = false)
         val paused = service.resolvePlaybackActions(PlaybackStateCompat.STATE_PAUSED, 5, 2, canSeek = false)
         val playing = service.resolvePlaybackActions(PlaybackStateCompat.STATE_PLAYING, 5, 2, canSeek = true)
 
-        assertNotEquals(0L, paused and PlaybackStateCompat.ACTION_PREPARE)
+        assertNotEquals(0L, none and PlaybackStateCompat.ACTION_PREPARE)
+        assertEquals(0L, paused and PlaybackStateCompat.ACTION_PREPARE)
         assertEquals(0L, playing and PlaybackStateCompat.ACTION_PREPARE)
     }
 
+    @Test
+    fun stoppingTheRestoredSong_keepsItsSavedPosition() = runBlocking {
+        val restarted = restartAfterPlayingThirdSong(positionMs = 400)
+        restarted.onLibraryLoaded()
+        idle()
+
+        restarted.handleStopForTesting()
+        idle()
+
+        val again = restart(from = restarted)
+        assertEquals(400L, again.pendingResumePositionForTesting())
+    }
+
+    @Test
+    fun recentItem_beforeTheLibraryLoads_isNamedFromTheFile() {
+        restartAfterPlayingThirdSong()
+        MyMusicService.clearPrefsCacheForTesting()
+        // A fresh process whose library hasn't loaded: the saved song is only a URI.
+        val cold = newService()
+
+        val items = cold.buildRecentItems()
+
+        assertEquals(1, items.size)
+        assertEquals("song3", items[0].description.title.toString())
+        assertNotNull(items[0].description.iconUri)
+    }
+
     /** Plays the list, moves to the third song, stops, and starts a fresh service from the snapshot. */
-    private fun restartAfterPlayingThirdSong(): MyMusicService {
+    private fun restartAfterPlayingThirdSong(positionMs: Int = 0): MyMusicService {
         playUiList()
         repeat(2) {
             service.handleSkipToNextForTesting()
+            idle()
+        }
+        if (positionMs > 0) {
+            service.handleSeekToForTesting(positionMs.toLong())
             idle()
         }
         service.handleStopForTesting()
@@ -152,14 +194,18 @@ class MyMusicServiceRecentRootTest {
         return restart()
     }
 
-    private fun restart(): MyMusicService {
-        val notifications = service.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    /**
+     * A fresh service over the saved snapshot, with the library in its cache. Its onCreate ran
+     * the restore before the library was there, so the queue is still pending until
+     * onLibraryLoaded.
+     */
+    private fun restart(from: MyMusicService = service): MyMusicService {
+        val notifications = from.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notifications.cancelAll()
         MyMusicService.clearPrefsCacheForTesting()
-        val restarted = Robolectric.buildService(MyMusicService::class.java).create().get()
+        val restarted = newService()
         songs.forEach { restarted.mediaCacheService.addFile(it) }
         registerPlayableSongs(restarted)
-        restarted.restorePlaybackSnapshot()
         return restarted
     }
 
