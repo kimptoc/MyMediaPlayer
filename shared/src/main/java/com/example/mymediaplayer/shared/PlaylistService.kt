@@ -27,9 +27,6 @@ open class PlaylistService {
         private const val PLAYLIST_TRAVERSAL_PARALLELISM = 8
         // SQLite's default host-parameter limit is 999; stay well under it.
         private const val MISSING_QUERY_CHUNK = 500
-        // Serializes in-process playlist writes (append, overwrite, re-link write-back);
-        // the phone UI and the service share one process.
-        private val WRITE_LOCK = Any()
     }
 
     private fun StringBuilder.appendWithoutNewlines(str: String) {
@@ -147,12 +144,6 @@ open class PlaylistService {
         context: Context,
         playlistUri: Uri,
         files: List<MediaFileInfo>
-    ): Boolean = synchronized(WRITE_LOCK) { appendToPlaylistLocked(context, playlistUri, files) }
-
-    private fun appendToPlaylistLocked(
-        context: Context,
-        playlistUri: Uri,
-        files: List<MediaFileInfo>
     ): Boolean {
         if (files.isEmpty()) return false
         val content = generateM3uContent(files).removePrefix("#EXTM3U\n")
@@ -177,12 +168,6 @@ open class PlaylistService {
     }
 
     open fun overwritePlaylist(
-        context: Context,
-        playlistUri: Uri,
-        files: List<MediaFileInfo>
-    ): Boolean = synchronized(WRITE_LOCK) { overwritePlaylistLocked(context, playlistUri, files) }
-
-    private fun overwritePlaylistLocked(
         context: Context,
         playlistUri: Uri,
         files: List<MediaFileInfo>
@@ -313,13 +298,14 @@ open class PlaylistService {
         val read = readPlaylistWithStatus(context, playlistUri)
         val result = PlaylistRelinker.relink(read.entries, library, findMissing)
         if (result.relinkedCount > 0) {
-            val saved = persist && read.complete && read.rewritable && synchronized(WRITE_LOCK) {
-                // Bail if something else wrote the playlist while we were re-linking.
-                val current = readPlaylistWithStatus(context, playlistUri)
-                current.complete &&
-                    current.entries.map { it.uriString } == read.entries.map { it.uriString } &&
-                    overwritePlaylist(context, playlistUri, result.tracks)
-            }
+            // Re-read just before writing and skip saving if the playlist changed in the
+            // meantime (e.g. songs appended), so a concurrent edit is never overwritten.
+            // No lock: playlist edits in the phone UI run on the main thread.
+            val saved = persist && read.complete && read.rewritable &&
+                readPlaylistWithStatus(context, playlistUri).let { current ->
+                    current.complete && current.rewritable && current.entries == read.entries
+                } &&
+                overwritePlaylist(context, playlistUri, result.tracks)
             Log.i(
                 TAG,
                 "Re-linked ${result.relinkedCount} of ${read.entries.size} playlist entries " +
