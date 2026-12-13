@@ -20,6 +20,7 @@ open class PlaylistService {
 
     companion object {
         private const val TAG = "PlaylistService"
+        private const val MAX_TREE_FOLDERS_TO_LIST = 50
         private val SANITIZE_REGEX = Regex("[^a-zA-Z0-9]")
         // Caps concurrent listFiles() calls during tree traversal so a large/wide
         // media tree doesn't fan out into thousands of simultaneous ContentProvider
@@ -272,19 +273,59 @@ open class PlaylistService {
     }
 
     /**
-     * True only when the provider says [uri] has no document: a query that finds no row, or one
-     * that fails with a FileNotFoundException (directly or as the cause, as ExternalStorageProvider
-     * reports a missing file). Any other failure, such as lost permission, means not known to
-     * be gone.
+     * True only when [uri] is known to have no document. For a document inside a granted tree
+     * (as the app's playlists are), the tree is listed and the document must be absent from it;
+     * any failed listing means not known to be gone. The provider's own answer can't be used
+     * there: ExternalStorageProvider reports a missing file as a bare IllegalArgumentException,
+     * its FileNotFoundException cause lost on the way across processes. Otherwise a query that
+     * finds no row, or fails with a FileNotFoundException, means gone.
      */
-    internal open fun isDocumentGone(context: Context, uri: Uri): Boolean =
-        try {
+    internal open fun isDocumentGone(context: Context, uri: Uri): Boolean {
+        val treeId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
+        val documentId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
+        if (treeId != null && documentId != null) {
+            return isMissingFromTree(context, uri, treeId, documentId)
+        }
+        return try {
             context.contentResolver.query(
                 uri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null
             )?.use { it.count == 0 } ?: false
         } catch (e: Exception) {
             generateSequence<Throwable>(e) { it.cause }.any { it is java.io.FileNotFoundException }
         }
+    }
+
+    /** Lists the tree [treeId] under [uri]'s authority; true when [documentId] isn't in it. */
+    private fun isMissingFromTree(context: Context, uri: Uri, treeId: String, documentId: String): Boolean {
+        val treeUri = DocumentsContract.buildTreeDocumentUri(uri.authority, treeId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+        val pending = ArrayDeque<String>().apply { add(treeId) }
+        var listed = 0
+        try {
+            while (pending.isNotEmpty()) {
+                // A playlist folder is small; a huge tree isn't worth walking to prove a negative.
+                if (++listed > MAX_TREE_FOLDERS_TO_LIST) return false
+                val parent = pending.removeFirst()
+                val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parent)
+                val cursor = context.contentResolver.query(children, projection, null, null, null)
+                    ?: return false
+                cursor.use {
+                    while (it.moveToNext()) {
+                        val id = it.getString(0) ?: continue
+                        if (id == documentId) return false
+                        if (it.getString(1) == DocumentsContract.Document.MIME_TYPE_DIR) pending.add(id)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't list $treeId to check for $documentId", e)
+            return false
+        }
+        return true
+    }
 
     internal fun deleteFromTreeRoot(root: DocumentFile?, displayName: String?): Boolean {
         if (root == null || displayName.isNullOrBlank()) return false

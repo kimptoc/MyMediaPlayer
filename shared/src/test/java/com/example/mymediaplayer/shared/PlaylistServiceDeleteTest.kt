@@ -302,3 +302,82 @@ class PlaylistServiceDeleteMissingFileTest {
         assertFalse(result)
     }
 }
+
+/**
+ * A tree provider like ExternalStorageProvider: deleting or querying a missing document fails
+ * with a bare IllegalArgumentException (its cause lost across processes), and [children] is
+ * what listing the tree root returns.
+ */
+class MockTreeProvider : ContentProvider() {
+    companion object {
+        var children: List<Pair<String, String>> = emptyList()
+        var listingFails = false
+    }
+    override fun onCreate() = true
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? {
+        if (uri.lastPathSegment != "children") {
+            throw IllegalArgumentException("Failed to determine if root/gone.m3u is child of root")
+        }
+        if (listingFails) throw SecurityException("No permission")
+        val cursor = android.database.MatrixCursor(
+            arrayOf(
+                android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE
+            )
+        )
+        val parent = android.provider.DocumentsContract.getDocumentId(uri)
+        children.filter { it.first.substringBeforeLast('/') == parent }
+            .forEach { cursor.addRow(arrayOf(it.first, it.second)) }
+        return cursor
+    }
+    override fun getType(uri: Uri): String? = null
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    override fun call(method: String, arg: String?, extras: android.os.Bundle?): android.os.Bundle? =
+        throw IllegalArgumentException("Failed to determine if root/gone.m3u is child of root")
+}
+
+/** #539 on a device: the playlist is a document inside the granted playlist folder tree. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
+class PlaylistServiceDeleteMissingTreeFileTest {
+
+    private val playlistUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+        android.provider.DocumentsContract.buildTreeDocumentUri("tree_test", "root"),
+        "root/gone.m3u"
+    )
+
+    @Before
+    fun setUp() {
+        MockTreeProvider.listingFails = false
+        Robolectric.buildContentProvider(MockTreeProvider::class.java)
+            .create(ProviderInfo().apply { authority = "tree_test" }).get()
+    }
+
+    @Test
+    fun deletePlaylist_absentFromItsFolder_countsAsDeleted() {
+        MockTreeProvider.children = listOf(
+            "root/other.m3u" to "audio/x-mpegurl",
+            "root/sub" to android.provider.DocumentsContract.Document.MIME_TYPE_DIR,
+            "root/sub/more.m3u" to "audio/x-mpegurl"
+        )
+
+        assertTrue(PlaylistService().deletePlaylist(ApplicationProvider.getApplicationContext(), playlistUri))
+    }
+
+    @Test
+    fun deletePlaylist_stillListedInItsFolder_fails() {
+        MockTreeProvider.children = listOf("root/gone.m3u" to "audio/x-mpegurl")
+
+        assertFalse(PlaylistService().deletePlaylist(ApplicationProvider.getApplicationContext(), playlistUri))
+    }
+
+    @Test
+    fun deletePlaylist_folderCannotBeListed_fails() {
+        MockTreeProvider.children = emptyList()
+        MockTreeProvider.listingFails = true
+
+        assertFalse(PlaylistService().deletePlaylist(ApplicationProvider.getApplicationContext(), playlistUri))
+    }
+}
