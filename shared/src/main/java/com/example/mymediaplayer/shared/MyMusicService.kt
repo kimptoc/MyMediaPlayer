@@ -129,6 +129,28 @@ class MyMusicService : MediaBrowserServiceCompat() {
         // a song starts as soon as the main looper is idled.
         @VisibleForTesting
         internal var metadataDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+        // Whether a song's file has gone (#535). MediaPlayer swallows the FileNotFoundException
+        // for a removed MediaStore item and throws a bare "setDataSource failed" IOException, so
+        // a read error is followed by asking the provider. A MediaStore song counts as gone only
+        // when its row no longer exists (a failed query means not gone), so a provider hiccup
+        // isn't mistaken for a deleted file. Runs on the main thread, as setDataSource's own
+        // provider call already does, and only after a read error. Tests swap this out.
+        @VisibleForTesting
+        internal var isFileMissing: (Context, Uri) -> Boolean = { context, uri ->
+            if (uri.authority == MediaStore.AUTHORITY) {
+                PlaylistService().findMissingMediaStoreUris(context, listOf(uri.toString())).isNotEmpty()
+            } else {
+                try {
+                    context.contentResolver.openFileDescriptor(uri, "r")?.close()
+                    false
+                } catch (_: java.io.FileNotFoundException) {
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            }
+        }
         private const val KEY_TRACK_VOICE_OUTRO_ENABLED = "track_voice_outro_enabled"
         private const val KEY_DEBUG_CLOUD_ANNOUNCEMENTS = "debug_cloud_announcements"
         private const val KEY_SEARCH_HISTORY = "search_history"
@@ -353,6 +375,14 @@ class MyMusicService : MediaBrowserServiceCompat() {
     private val searchListAssembler = UriListAssembler { Log.w("MyMusicService", "Search list: $it") }
     private val uiListAssembler = UriListAssembler { Log.w("MyMusicService", "Song list: $it") }
     private var consecutivePlaybackErrors: Int = 0
+    // A run of songs whose files have gone (#535): the URIs already tried, so a re-linked copy
+    // is never tried twice, and whether the run's spoken notice has been given. Cleared once a
+    // song prepares, and on stop.
+    private val missingRunUris = mutableSetOf<String>()
+    private var missingNoticeGiven = false
+    // Set while moving on from a missing song; the generation drops a move that was cancelled.
+    private var missingSkipPending = false
+    private var missingSkipGeneration = 0
     // Claimed atomically by tryBeginScan() so two concurrent callers of
     // loadCachedTreeIfAvailable() can never both pass the guard and each build
     // their own full-size cache (see issue #382).
@@ -938,6 +968,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
 
     override fun onDestroy() {
+        cancelMissingSkip()
         val lastPosition = currentPositionSafeMs()
         savePlaybackSnapshot(positionMsOverride = lastPosition)
         // Gets a pending queue write onto disk before the process might be killed; returns at
@@ -2009,6 +2040,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 setDataSource(this@MyMusicService, uri)
                 setOnPreparedListener {
                     consecutivePlaybackErrors = 0
+                    clearMissingRun()
                     val pending = pendingResumePositionMs
                     if (pending != null && pending > 0L) {
                         runCatching { seekTo(pending.toInt()) }
@@ -2054,6 +2086,14 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
 
     private fun handleMediaPlayerSetupError(e: Exception, player: MediaPlayer, fileInfo: MediaFileInfo) {
+        val missing = e is java.io.FileNotFoundException ||
+            (e is java.io.IOException && isFileMissing(this, Uri.parse(fileInfo.uriString)))
+        if (missing) {
+            try { player.release() } catch (_: Exception) {}
+            mediaPlayer = null
+            handleMissingTrack(fileInfo)
+            return
+        }
         val (errorMsg, logMsg) = when (e) {
             is SecurityException -> "Permission denied: ${fileInfo.displayName}" to "Permission denied for ${fileInfo.displayName}"
             is java.io.IOException -> "Cannot read: ${fileInfo.displayName}" to "IO error for ${fileInfo.displayName}"
@@ -2067,6 +2107,148 @@ class MyMusicService : MediaBrowserServiceCompat() {
         handlePlaybackError(errorMsg)
     }
 
+    /**
+     * The song's file has gone (#535). Plays its re-synced copy if the library has exactly one,
+     * otherwise drops it from the queue and moves on, without counting it as a playback error.
+     * The first song of a run of missing songs is announced when voice intros are on. Stops with
+     * an error only once nothing is left to play.
+     */
+    private fun handleMissingTrack(fileInfo: MediaFileInfo) {
+        missingRunUris += fileInfo.uriString
+        val queueIndex = currentQueueIndex.takeIf {
+            playlistQueue.getOrNull(it)?.uriString == fileInfo.uriString
+        }
+        val replacement = findMissingTrackReplacement(fileInfo)
+        if (replacement != null) {
+            Log.w(
+                "MyMusicService",
+                "Missing file, playing re-linked copy: ${fileInfo.displayName} " +
+                    "(${fileInfo.uriString} -> ${replacement.uriString})"
+            )
+            if (queueIndex != null) {
+                playlistQueue = playlistQueue.toMutableList().also { it[queueIndex] = replacement }
+                updateSessionQueue()
+            }
+            scheduleMissingSkip(notice = null) { playTrack(replacement) }
+            return
+        }
+        Log.w("MyMusicService", "Missing file, skipping: ${fileInfo.displayName} (${fileInfo.uriString})")
+        if (queueIndex == null) {
+            // Not the queue's current song, so there's no entry to drop: move on as for any
+            // failed song.
+            handlePlaybackError("File missing: ${fileInfo.displayName}")
+            return
+        }
+        val next = dropMissingFromQueue(queueIndex)
+        if (next == null) {
+            Log.w("MyMusicService", "Nothing left to play after missing file ${fileInfo.displayName}")
+            clearMissingRun()
+            updatePlaybackState(
+                PlaybackStateCompat.STATE_ERROR,
+                errorMessage = "File missing: ${fileInfo.displayName}"
+            )
+            teardownPlayer()
+            releaseStartedService()
+            consecutivePlaybackErrors = 0
+            return
+        }
+        val notice = if (trackVoiceIntroEnabled && !missingNoticeGiven) {
+            missingNoticeGiven = true
+            buildMissingAnnouncement(fileInfo.cleanTitle)
+        } else {
+            null
+        }
+        scheduleMissingSkip(notice) { playTrack(next) }
+    }
+
+    /**
+     * The library's only other copy of [missing] with the same file name (and size, when both
+     * are known), as left by a re-sync that gave the file a new ID. Null when there is none,
+     * more than one, or it has already failed in this run.
+     */
+    private fun findMissingTrackReplacement(missing: MediaFileInfo): MediaFileInfo? =
+        mediaCacheService.filesNamed(missing.displayName)
+            .filter { candidate ->
+                candidate.uriString != missing.uriString &&
+                    (candidate.sizeBytes <= 0L || missing.sizeBytes <= 0L ||
+                        candidate.sizeBytes == missing.sizeBytes)
+            }
+            .singleOrNull()
+            ?.takeIf { it.uriString !in missingRunUris }
+
+    /**
+     * Removes the missing song at [index] from the queue and returns the song to play instead,
+     * wrapping like an error skip under Repeat All, or null when the queue has nothing left.
+     */
+    private fun dropMissingFromQueue(index: Int): MediaFileInfo? {
+        val remaining = playlistQueue.toMutableList().apply { removeAt(index) }
+        playlistQueue = remaining
+        val next = when {
+            remaining.isEmpty() -> {
+                currentQueueIndex = -1
+                null
+            }
+            index < remaining.size -> {
+                currentQueueIndex = index
+                remaining[index]
+            }
+            repeatMode == PlaybackStateCompat.REPEAT_MODE_ALL && trackCompletedSinceErrorWrap -> {
+                trackCompletedSinceErrorWrap = false
+                currentQueueIndex = remaining.lastIndex
+                beginNewPass()
+                playlistQueue[currentQueueIndex]
+            }
+            else -> {
+                currentQueueIndex = remaining.lastIndex
+                null
+            }
+        }
+        updateSessionQueue()
+        return next
+    }
+
+    /**
+     * Runs [action] after speaking [notice], or straight away when there is none. Posted, so a
+     * long run of missing songs doesn't nest calls. Pause, stop or a new song cancels it.
+     */
+    private fun scheduleMissingSkip(notice: String?, action: () -> Unit) {
+        missingSkipPending = true
+        val generation = ++missingSkipGeneration
+        val proceed: () -> Unit = {
+            mainHandler.post {
+                if (missingSkipPending && missingSkipGeneration == generation) {
+                    missingSkipPending = false
+                    action()
+                }
+            }
+        }
+        if (notice == null) {
+            proceed()
+        } else {
+            speakWithTts(notice, guardAnnouncementCompletion(proceed))
+        }
+    }
+
+    /**
+     * Cancels a pending move on from a missing song, and its notice; true if there was one.
+     * Separate from [clearPendingIntro], which the notice's own timeout calls before carrying on.
+     */
+    private fun cancelMissingSkip(): Boolean {
+        missingSkipGeneration++
+        if (!missingSkipPending) return false
+        missingSkipPending = false
+        clearPendingIntro()
+        return true
+    }
+
+    private fun clearMissingRun() {
+        missingRunUris.clear()
+        missingNoticeGiven = false
+    }
+
+    private fun buildMissingAnnouncement(title: String): String =
+        """<speak><emphasis level="moderate">${title.toSsmlSafe()}</emphasis> is missing.<break time="150ms"/> Skipping.</speak>"""
+
     private fun playTrack(fileInfo: MediaFileInfo) {
         audioFocusRetryCount = 0
         queueFinished = false
@@ -2076,6 +2258,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     /** Like [playTrack] but keeps the audio-focus retry count, for retries of the same track. */
     private fun startTrack(fileInfo: MediaFileInfo) {
         holdWakeLockBetweenSongs()
+        cancelMissingSkip()
         clearPendingIntro()
         cancelAudioFocusWait()
         releaseMediaPlayer()
@@ -2459,6 +2642,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             teardownPlayer()
             releaseStartedService()
             consecutivePlaybackErrors = 0
+            clearMissingRun()
             return
         }
         if (advanceQueueOnError()) {
@@ -2472,6 +2656,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         teardownPlayer()
         releaseStartedService()
         consecutivePlaybackErrors = 0
+        clearMissingRun()
     }
 
     private fun peekNextQueueTrack(): MediaFileInfo? {
@@ -3343,6 +3528,14 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
 
     private fun handlePause() {
+        if (mediaPlayer == null && cancelMissingSkip()) {
+            // Paused while moving on from a missing song: Play starts the song it was moving to.
+            abandonAudioFocus()
+            releaseWakeLockBetweenSongs()
+            updatePlaybackState(PlaybackStateCompat.STATE_PAUSED)
+            savePlaybackSnapshot()
+            return
+        }
         if (mediaPlayer?.isPlaying == true) {
             mediaPlayer?.pause()
             updatePlaybackState(PlaybackStateCompat.STATE_PAUSED)
@@ -3381,6 +3574,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
     @VisibleForTesting
     internal fun isGapWakeLockHeldForTesting(): Boolean = gapWakeLock.isHeld
 
+    @VisibleForTesting
+    internal fun hasAudioFocusRequestForTesting(): Boolean = audioFocusRequest != null
+
     private fun teardownPlayer() {
         releaseWakeLockBetweenSongs()
         resumeOnAudioFocusGain = false
@@ -3391,6 +3587,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
 
     private fun handleStop() {
+        cancelMissingSkip()
+        clearMissingRun()
         cancelAudioFocusWait()
         teardownPlayer()
         updatePlaybackState(PlaybackStateCompat.STATE_STOPPED)
