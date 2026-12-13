@@ -252,20 +252,21 @@ open class PlaylistService {
             Log.w(TAG, "DocumentsContract delete failed: $playlistUri", e)
         }
 
-        if (treeUri != null && !displayName.isNullOrBlank()) {
-            try {
-                val root = DocumentFile.fromTreeUri(context, treeUri)
-                if (deleteFromTreeRoot(root, displayName)) return true
-            } catch (e: Exception) {
-                Log.w(TAG, "Fallback delete failed for $displayName", e)
-            }
-        }
-
         // Already gone (deleted outside the app while it was listed): the provider refuses to
         // delete a missing file, but the playlist is no more, so the delete has done its job.
+        // Checked before the name lookup below, so a same-named file elsewhere isn't deleted.
         if (isDocumentGone(context, playlistUri)) {
             Log.w(TAG, "Playlist file already gone, treating as deleted: $playlistUri")
             return true
+        }
+
+        if (treeUri != null && !displayName.isNullOrBlank()) {
+            try {
+                val root = DocumentFile.fromTreeUri(context, treeUri)
+                if (deleteFromTreeRoot(root, displayName, playlistUri)) return true
+            } catch (e: Exception) {
+                Log.w(TAG, "Fallback delete failed for $displayName", e)
+            }
         }
 
         Log.e(TAG, "All delete strategies failed for playlist: $playlistUri")
@@ -277,8 +278,9 @@ open class PlaylistService {
      * (as the app's playlists are), the tree is listed and the document must be absent from it;
      * any failed listing means not known to be gone. The provider's own answer can't be used
      * there: ExternalStorageProvider reports a missing file as a bare IllegalArgumentException,
-     * its FileNotFoundException cause lost on the way across processes. Otherwise a query that
-     * finds no row, or fails with a FileNotFoundException, means gone.
+     * its FileNotFoundException cause lost on the way across processes. Otherwise only a query
+     * that fails with a FileNotFoundException (or an IllegalArgumentException caused by one, as
+     * an in-process provider reports it) means gone; an empty result proves nothing.
      */
     internal open fun isDocumentGone(context: Context, uri: Uri): Boolean {
         val treeId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
@@ -289,9 +291,14 @@ open class PlaylistService {
         return try {
             context.contentResolver.query(
                 uri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null
-            )?.use { it.count == 0 } ?: false
+            )?.close()
+            false
+        } catch (e: java.io.FileNotFoundException) {
+            true
+        } catch (e: IllegalArgumentException) {
+            e.cause is java.io.FileNotFoundException
         } catch (e: Exception) {
-            generateSequence<Throwable>(e) { it.cause }.any { it is java.io.FileNotFoundException }
+            false
         }
     }
 
@@ -327,9 +334,26 @@ open class PlaylistService {
         return true
     }
 
-    internal fun deleteFromTreeRoot(root: DocumentFile?, displayName: String?): Boolean {
+    /**
+     * Deletes the file called [displayName] at the top of [root]. When [playlistUri] names a
+     * document, the match must be that same document, so a same-named playlist in another
+     * folder is never deleted in its place.
+     */
+    internal fun deleteFromTreeRoot(
+        root: DocumentFile?,
+        displayName: String?,
+        playlistUri: Uri? = null
+    ): Boolean {
         if (root == null || displayName.isNullOrBlank()) return false
         val match = root.findFile(displayName) ?: return false
+        val wantedId = playlistUri?.let { runCatching { DocumentsContract.getDocumentId(it) }.getOrNull() }
+        if (wantedId != null) {
+            val matchId = runCatching { DocumentsContract.getDocumentId(match.uri) }.getOrNull()
+            if (matchId != wantedId) {
+                Log.w(TAG, "Not deleting ${match.uri}: same name as $playlistUri but a different file")
+                return false
+            }
+        }
         return match.delete()
     }
 

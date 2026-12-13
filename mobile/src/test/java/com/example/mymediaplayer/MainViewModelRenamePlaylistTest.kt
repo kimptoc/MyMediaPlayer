@@ -107,9 +107,7 @@ class MainViewModelRenamePlaylistTest {
         val musicTree = Uri.parse("content://tree/music")
         val playlistTree = Uri.parse("content://tree/playlists")
         viewModel.setTreeUri(musicTree)
-        val field = MainViewModel::class.java.getDeclaredField("playlistTreeUri")
-        field.isAccessible = true
-        field.set(viewModel, playlistTree)
+        viewModel.setPlaylistTreeUriForTesting(playlistTree)
 
         viewModel.deletePlaylist(PlaylistInfo("content://test/p.m3u", "p.m3u"))
 
