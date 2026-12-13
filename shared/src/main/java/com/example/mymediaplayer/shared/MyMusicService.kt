@@ -3575,7 +3575,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     internal fun isGapWakeLockHeldForTesting(): Boolean = gapWakeLock.isHeld
 
     @VisibleForTesting
-    internal fun isAudioFocusHeldForTesting(): Boolean = audioFocusRequest != null
+    internal fun hasAudioFocusRequestForTesting(): Boolean = audioFocusRequest != null
 
     private fun teardownPlayer() {
         releaseWakeLockBetweenSongs()

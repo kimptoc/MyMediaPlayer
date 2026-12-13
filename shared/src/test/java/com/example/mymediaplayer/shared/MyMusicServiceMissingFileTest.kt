@@ -99,14 +99,14 @@ class MyMusicServiceMissingFileTest {
 
         playTrack(service, gone)
         assertTrue(service.isGapWakeLockHeldForTesting())
-        assertTrue(service.isAudioFocusHeldForTesting())
+        assertTrue(service.hasAudioFocusRequestForTesting())
         service.handlePauseForTesting()
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(gone.uriString, currentMediaId(service))
         assertEquals(PlaybackStateCompat.STATE_PAUSED, state(service))
         assertFalse(service.isGapWakeLockHeldForTesting())
-        assertFalse(service.isAudioFocusHeldForTesting())
+        assertFalse(service.hasAudioFocusRequestForTesting())
 
         service.handlePlayForTesting()
         shadowOf(Looper.getMainLooper()).idle()
@@ -213,6 +213,8 @@ class MyMusicServiceMissingFileTest {
         // Played on its own, not from the queue, so the normal error path stops playback.
         setQueue(service, emptyList(), index = -1)
         setField(service, "consecutivePlaybackErrors", 2)
+        // As left by an earlier announced run, so the reset below has something to clear.
+        setField(service, "missingNoticeGiven", true)
 
         playTrack(service, gone)
         shadowOf(Looper.getMainLooper()).idle()
