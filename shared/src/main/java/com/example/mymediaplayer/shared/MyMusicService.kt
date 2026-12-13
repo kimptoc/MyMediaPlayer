@@ -2642,6 +2642,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             teardownPlayer()
             releaseStartedService()
             consecutivePlaybackErrors = 0
+            clearMissingRun()
             return
         }
         if (advanceQueueOnError()) {
@@ -2655,6 +2656,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         teardownPlayer()
         releaseStartedService()
         consecutivePlaybackErrors = 0
+        clearMissingRun()
     }
 
     private fun peekNextQueueTrack(): MediaFileInfo? {
@@ -3571,6 +3573,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
 
     @VisibleForTesting
     internal fun isGapWakeLockHeldForTesting(): Boolean = gapWakeLock.isHeld
+
+    @VisibleForTesting
+    internal fun isAudioFocusHeldForTesting(): Boolean = audioFocusRequest != null
 
     private fun teardownPlayer() {
         releaseWakeLockBetweenSongs()

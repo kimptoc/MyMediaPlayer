@@ -7,6 +7,8 @@ import android.support.v4.media.session.PlaybackStateCompat
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,6 +19,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowMediaPlayer
 import org.robolectric.shadows.util.DataSource
 import java.io.FileNotFoundException
+import java.util.concurrent.TimeUnit
 
 /** #535: songs whose files have gone are re-linked or skipped quietly, not counted as errors. */
 @RunWith(RobolectricTestRunner::class)
@@ -65,7 +68,7 @@ class MyMusicServiceMissingFileTest {
         val gone = track("content://media/external/audio/media/1", "gone.mp3")
         val next = track("content://media/external/audio/media/2", "next.mp3")
         markMissing(service, gone)
-        markPlayable(service, next)
+        markPlayable(service, next, durationMs = 120_000)
         setQueue(service, listOf(gone, next), index = 0)
         // Voice intros on, with a TTS engine that never reports finishing.
         setField(service, "trackVoiceIntroEnabled", true)
@@ -76,14 +79,12 @@ class MyMusicServiceMissingFileTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(gone.uriString, currentMediaId(service))
 
-        // What the announcement timeout does.
-        service.skipPendingAnnouncement()
-        shadowOf(Looper.getMainLooper()).idle()
+        // The announcement's own timeout fires.
+        shadowOf(Looper.getMainLooper()).idleFor(21, TimeUnit.SECONDS)
 
         assertEquals(next.uriString, currentMediaId(service))
         // The next song's own intro stalls the same way; once it times out, the song plays.
-        service.skipPendingAnnouncement()
-        shadowOf(Looper.getMainLooper()).idle()
+        shadowOf(Looper.getMainLooper()).idleFor(21, TimeUnit.SECONDS)
         assertEquals(PlaybackStateCompat.STATE_PLAYING, state(service))
     }
 
@@ -97,11 +98,15 @@ class MyMusicServiceMissingFileTest {
         setQueue(service, listOf(gone, next), index = 0)
 
         playTrack(service, gone)
+        assertTrue(service.isGapWakeLockHeldForTesting())
+        assertTrue(service.isAudioFocusHeldForTesting())
         service.handlePauseForTesting()
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(gone.uriString, currentMediaId(service))
         assertEquals(PlaybackStateCompat.STATE_PAUSED, state(service))
+        assertFalse(service.isGapWakeLockHeldForTesting())
+        assertFalse(service.isAudioFocusHeldForTesting())
 
         service.handlePlayForTesting()
         shadowOf(Looper.getMainLooper()).idle()
@@ -201,6 +206,23 @@ class MyMusicServiceMissingFileTest {
     }
 
     @Test
+    fun missingSongOffTheQueue_thatStopsPlayback_clearsTheRun() {
+        val service = newService()
+        val gone = track("content://media/external/audio/media/1", "gone.mp3")
+        markMissing(service, gone)
+        // Played on its own, not from the queue, so the normal error path stops playback.
+        setQueue(service, emptyList(), index = -1)
+        setField(service, "consecutivePlaybackErrors", 2)
+
+        playTrack(service, gone)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(PlaybackStateCompat.STATE_ERROR, state(service))
+        assertEquals(emptySet<String>(), field<Set<String>>(service, "missingRunUris"))
+        assertFalse(field<Boolean>(service, "missingNoticeGiven"))
+    }
+
+    @Test
     fun otherReadErrors_stillCountAsPlaybackErrors() {
         val service = newService()
         val broken = track("content://media/external/audio/media/1", "broken.mp3")
@@ -237,10 +259,10 @@ class MyMusicServiceMissingFileTest {
         )
     }
 
-    private fun markPlayable(service: MyMusicService, file: MediaFileInfo) {
+    private fun markPlayable(service: MyMusicService, file: MediaFileInfo, durationMs: Int = 1000) {
         ShadowMediaPlayer.addMediaInfo(
             DataSource.toDataSource(service, Uri.parse(file.uriString)),
-            ShadowMediaPlayer.MediaInfo(1000, 0)
+            ShadowMediaPlayer.MediaInfo(durationMs, 0)
         )
     }
 
