@@ -438,12 +438,14 @@ class MediaCacheService {
     private var _cachedMusicFiles: List<MediaFileInfo>? = null
     private var _allMusicFiles: List<MediaFileInfo>? = null
     private var _christmasFiles: List<MediaFileInfo>? = null
+    private var _worshipFiles: List<MediaFileInfo>? = null
 
     /** Drops the lists derived from [_cachedFiles], so they're rebuilt when next read. */
     private fun invalidateMusicLists() {
         _cachedMusicFiles = null
         _allMusicFiles = null
         _christmasFiles = null
+        _worshipFiles = null
     }
     val cachedFiles: List<MediaFileInfo>
         get() = synchronized(cacheLock) { _cachedFiles.toList() }
@@ -458,8 +460,8 @@ class MediaCacheService {
     fun hasCachedFiles(): Boolean = synchronized(cacheLock) { _cachedFiles.isNotEmpty() }
 
     /**
-     * The songs in the main lists: no podcasts or recordings, and no Christmas songs while
-     * [hideChristmas] is set (#546).
+     * The songs in the main lists: no podcasts or recordings, and none of the kinds [hiding]
+     * leaves out (Christmas #546, worship #548).
      */
     val cachedMusicFiles: List<MediaFileInfo>
         get() = synchronized(cacheLock) {
@@ -471,7 +473,7 @@ class MediaCacheService {
             result
         }
 
-    /** Every song, Christmas songs included whether hidden or not. */
+    /** Every song, hidden or not. */
     val allMusicFiles: List<MediaFileInfo>
         get() = synchronized(cacheLock) {
             _allMusicFiles ?: _cachedFiles.filter { it.isMusic }.also { _allMusicFiles = it }
@@ -483,25 +485,40 @@ class MediaCacheService {
             _christmasFiles ?: _cachedFiles.filter(::isChristmasMusic).also { _christmasFiles = it }
         }
 
+    /** The songs in the Worship playlist, shown whatever [hiding] says (#548). */
+    val worshipFiles: List<MediaFileInfo>
+        get() = synchronized(cacheLock) {
+            _worshipFiles ?: _cachedFiles.filter(::isWorshipMusic).also { _worshipFiles = it }
+        }
+
     /**
-     * Leaves Christmas songs out of [cachedMusicFiles] and the album, artist, genre and decade
-     * indexes (#546). Changing it drops both, so they're rebuilt with or without them.
+     * The kinds of song left out of [cachedMusicFiles] and the album, artist, genre and decade
+     * indexes (#546, #548). Changing it drops both, so they're rebuilt with or without them.
      */
     @Volatile
-    var hideChristmas: Boolean = false
+    var hiding: LibraryHiding = LibraryHiding.NONE
         set(value) {
             synchronized(cacheLock) {
                 if (field == value) return
                 field = value
-                // Only the visible list changes; allMusicFiles and christmasFiles stay valid.
+                // Only the visible list changes; allMusicFiles and the category lists stay valid.
                 _cachedMusicFiles = null
                 clearMetadataIndexes()
             }
         }
 
+    /** Whether Christmas songs are hidden: a shortcut for [hiding]. */
+    var hideChristmas: Boolean
+        get() = hiding.christmas
+        set(value) { synchronized(cacheLock) { hiding = hiding.copy(christmas = value) } }
+
+    /** Whether hymns and worship songs are hidden: a shortcut for [hiding]. */
+    var hideWorship: Boolean
+        get() = hiding.worship
+        set(value) { synchronized(cacheLock) { hiding = hiding.copy(worship = value) } }
+
     /** Whether [file] is left out of the main lists. */
-    fun isHiddenFromLibrary(file: MediaFileInfo): Boolean =
-        hideChristmas && isChristmasMusic(file)
+    fun isHiddenFromLibrary(file: MediaFileInfo): Boolean = hiding.hides(file)
 
     private val _cachedFilesByUri = mutableMapOf<String, MediaFileInfo>()
     fun getFileIndexByUri(): Map<String, MediaFileInfo> = synchronized(cacheLock) { _cachedFilesByUri.toMap() }
@@ -1167,7 +1184,7 @@ class MediaCacheService {
 
     /**
      * Songs only: podcasts and recordings are reached through their own genres (#530).
-     * Hidden Christmas songs are still found: searching for one is asking for it (#546).
+     * Hidden Christmas and worship songs are still found: searching for one is asking for it.
      */
     fun searchFiles(query: String): List<MediaFileInfo> {
         val needle = query.trim()

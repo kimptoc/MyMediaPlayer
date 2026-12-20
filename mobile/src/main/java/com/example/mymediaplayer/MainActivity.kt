@@ -37,6 +37,9 @@ import android.support.v4.media.session.PlaybackStateCompat
 import com.example.mymediaplayer.shared.ApiKeyStore
 import com.example.mymediaplayer.shared.ChristmasVisibility
 import com.example.mymediaplayer.shared.shouldHideChristmas
+import com.example.mymediaplayer.shared.LibraryHiding
+import com.example.mymediaplayer.shared.WorshipVisibility
+import com.example.mymediaplayer.shared.shouldHideWorship
 import com.example.mymediaplayer.shared.MediaCacheService
 import com.example.mymediaplayer.shared.MyMusicService
 import com.example.mymediaplayer.shared.PlaylistInfo
@@ -92,6 +95,9 @@ class MainActivity : ComponentActivity() {
         private const val ACTION_SET_CHRISTMAS_VISIBILITY = "SET_CHRISTMAS_VISIBILITY"
         private const val EXTRA_CHRISTMAS_VISIBILITY = "christmas_visibility"
         private const val KEY_CHRISTMAS_VISIBILITY = "christmas_visibility"
+        private const val ACTION_SET_WORSHIP_VISIBILITY = "SET_WORSHIP_VISIBILITY"
+        private const val EXTRA_WORSHIP_VISIBILITY = "worship_visibility"
+        private const val KEY_WORSHIP_VISIBILITY = "worship_visibility"
         private const val EXTRA_URIS = "uris"
         private const val EXTRA_NAMES = "names"
         private const val EXTRA_SIZES = "sizes"
@@ -140,6 +146,7 @@ class MainActivity : ComponentActivity() {
     private val trackVoiceIntroEnabled = mutableStateOf(false)
     private val trackVoiceOutroEnabled = mutableStateOf(false)
     private val christmasVisibility = mutableStateOf(ChristmasVisibility.DEFAULT)
+    private val worshipVisibility = mutableStateOf(WorshipVisibility.DEFAULT)
     private val cloudAnnouncementKiloKey = mutableStateOf("")
     private val cloudAnnouncementTtsKey = mutableStateOf("")
     private val cloudAnnouncementGeminiKey = mutableStateOf("")
@@ -204,6 +211,7 @@ class MainActivity : ComponentActivity() {
             sendTrackVoiceIntroSettingToService()
             sendTrackVoiceOutroSettingToService()
             sendChristmasVisibilityToService()
+            sendWorshipVisibilityToService()
             dispatchPendingVoiceSearchIfNeeded()
 
             // Clear dedup state and re-send data to the (possibly recreated)
@@ -329,6 +337,8 @@ class MainActivity : ComponentActivity() {
             onToggleTrackVoiceOutro = { toggleTrackVoiceOutro() },
             christmasVisibility = christmasVisibility.value,
             onSetChristmasVisibility = ::setChristmasVisibility,
+            worshipVisibility = worshipVisibility.value,
+            onSetWorshipVisibility = ::setWorshipVisibility,
             cloudAnnouncementKiloKey = cloudAnnouncementKiloKey.value,
             cloudAnnouncementTtsKey = cloudAnnouncementTtsKey.value,
             cloudAnnouncementGeminiKey = cloudAnnouncementGeminiKey.value,
@@ -582,7 +592,10 @@ class MainActivity : ComponentActivity() {
         christmasVisibility.value = ChristmasVisibility.fromStorage(
             getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(KEY_CHRISTMAS_VISIBILITY, null)
         )
-        applyChristmasVisibilityToLibrary()
+        worshipVisibility.value = WorshipVisibility.fromStorage(
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(KEY_WORSHIP_VISIBILITY, null)
+        )
+        applyHidingToLibrary()
         val encryptedPrefs = com.example.mymediaplayer.shared.ApiKeyStore.getPrefs(this)
         cloudAnnouncementKiloKey.value = encryptedPrefs
             ?.getString(com.example.mymediaplayer.shared.ApiKeyStore.KEY_KILO, "") ?: ""
@@ -630,8 +643,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // The season may have started or ended since the app was last opened.
-        applyChristmasVisibilityToLibrary()
+        // The Christmas season, or a Sunday, may have started or ended since the app was last opened.
+        applyHidingToLibrary()
     }
 
     override fun onDestroy() {
@@ -907,9 +920,23 @@ class MainActivity : ComponentActivity() {
         controller.transportControls.sendCustomAction(ACTION_SET_CHRISTMAS_VISIBILITY, bundle)
     }
 
-    /** Hides or shows Christmas songs in the phone's lists for today's date (#546). */
-    private fun applyChristmasVisibilityToLibrary() {
-        viewModel.setHideChristmas(shouldHideChristmas(christmasVisibility.value))
+    private fun sendWorshipVisibilityToService() {
+        val controller = mediaController ?: return
+        val bundle = Bundle().apply {
+            putString(EXTRA_WORSHIP_VISIBILITY, worshipVisibility.value.storageValue)
+        }
+        controller.transportControls.sendCustomAction(ACTION_SET_WORSHIP_VISIBILITY, bundle)
+    }
+
+    /** Hides or shows Christmas (#546) and worship (#548) songs in the phone's lists for today. */
+    private fun applyHidingToLibrary() {
+        val today = java.time.LocalDate.now()
+        viewModel.setLibraryHiding(
+            LibraryHiding(
+                christmas = shouldHideChristmas(christmasVisibility.value, today),
+                worship = shouldHideWorship(worshipVisibility.value, today)
+            )
+        )
     }
 
     private fun setChristmasVisibility(visibility: ChristmasVisibility) {
@@ -918,8 +945,18 @@ class MainActivity : ComponentActivity() {
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit {
             putString(KEY_CHRISTMAS_VISIBILITY, visibility.storageValue)
         }
-        applyChristmasVisibilityToLibrary()
+        applyHidingToLibrary()
         sendChristmasVisibilityToService()
+    }
+
+    private fun setWorshipVisibility(visibility: WorshipVisibility) {
+        if (worshipVisibility.value == visibility) return
+        worshipVisibility.value = visibility
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit {
+            putString(KEY_WORSHIP_VISIBILITY, visibility.storageValue)
+        }
+        applyHidingToLibrary()
+        sendWorshipVisibilityToService()
     }
 
     private fun sendDebugCloudSettingToService(enabled: Boolean) {

@@ -41,7 +41,7 @@ class MainScreenKtTest {
     fun getPlaylistCountValidation_zeroMaxCount() {
         val (isValid, helperText) = getPlaylistCountValidation(maxCount = 0, playlistCountText = "5")
         org.junit.Assert.assertFalse(isValid)
-        assertEquals("No songs to pick from. Scan a folder, or show Christmas songs in Settings.", helperText)
+        assertEquals("No songs to pick from. Scan a folder, or show hidden songs in Settings.", helperText)
     }
 
     @Test
