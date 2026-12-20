@@ -85,6 +85,9 @@ class ChristmasMusicTest {
         assertTrue(isChristmasMusic(song(title = "Baby, It's Cold Outside", album = "Songbook")))
         assertTrue(isChristmasMusic(song(title = "O Come All Ye Faithful", album = "Hymns")))
         assertTrue(isChristmasMusic(song(title = "Hark! The Herald Angels Sing", album = "Hymns")))
+        assertTrue(isChristmasMusic(song(title = "Oh Holy Night", album = "Hymns")))
+        assertTrue(isChristmasMusic(song(title = "Oh Come, Oh Come, Emmanuel", album = "Hymns")))
+        assertTrue(isChristmasMusic(song(title = "Ordinary Song", album = "Hits", genre = "Carols")))
         assertTrue(isChristmasMusic(song(title = "Dance of the Sugar Plum Fairy (The Nutcracker)")))
     }
 
@@ -94,6 +97,8 @@ class ChristmasMusicTest {
         assertFalse(isChristmasMusic(song(title = "Santa Fe", album = "Bon Jovi", genre = "Rock")))
         assertFalse(isChristmasMusic(song(title = "Holiday", album = "Greatest Hits", genre = "Pop")))
         assertFalse(isChristmasMusic(song(title = "Caroline", album = "Greatest Hits", genre = "Pop")))
+        assertFalse(isChristmasMusic(song(title = "Ordinary Song", album = "Caroline", genre = "Pop")))
+        assertFalse(isChristmasMusic(song(title = "Ordinary Song", album = "Hits", genre = "Caroline")))
     }
 
     @Test

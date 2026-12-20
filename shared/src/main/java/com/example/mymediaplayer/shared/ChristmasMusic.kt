@@ -37,7 +37,7 @@ fun shouldHideChristmas(visibility: ChristmasVisibility, date: LocalDate = Local
 
 // Whole words only, so an album called "Noelle" doesn't count. "Holiday" and "carol" count in a
 // genre or album, not in a title: Madonna's "Holiday" isn't a Christmas song (#551).
-private val CHRISTMAS_GENRE_REGEX = wordsRegex("christmas", "christmastime", "xmas", "x-mas", "holiday", "holidays", "noel", "noël")
+private val CHRISTMAS_GENRE_REGEX = wordsRegex("christmas", "christmastime", "xmas", "x-mas", "holiday", "holidays", "carol", "carols", "noel", "noël")
 private val CHRISTMAS_ALBUM_REGEX = wordsRegex(
     "christmas", "christmastime", "xmas", "x-mas", "noel", "noël", "holiday", "holidays", "carol", "carols"
 )
@@ -53,8 +53,8 @@ private val CHRISTMAS_SONG_TITLE_REGEX = wordsRegex(
     *listOf(
         "silent night", "jingle bells?", "let it snow", "santa claus", "santa baby", "rudolph", "reindeer",
         "frosty the snowman", "little drummer boy", "winter wonderland", "sleigh ride", "silver bells",
-        "mary'?s boy child", "away in a manger", "oh? little town of bethlehem", "o holy night",
-        "oh? come,? all ye faithful", "adeste fideles?", "o come,? o come,? emmanuel", "hark!? the herald",
+        "mary'?s boy child", "away in a manger", "oh? little town of bethlehem", "oh? holy night",
+        "oh? come,? all ye faithful", "adeste fideles?", "oh? come,? oh? come,? emmanuel", "hark!? the herald",
         "joy to the world", "god rest ye", "good king wenceslas", "we three kings", "carol of the bells",
         "deck the halls?", "do you hear what i hear", "what child is this", "the holly and the ivy",
         "in the bleak midwinter", "ding dong merrily", "once in royal david'?s city", "while shepherds watched",
