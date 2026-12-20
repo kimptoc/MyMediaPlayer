@@ -24,4 +24,17 @@ class GenreBucketsTest {
         assertEquals("Other", bucketGenre("Post-Blackgaze-Experimental"))
         assertEquals("Other", bucketGenre(null))
     }
+
+    @Test
+    fun inDecadeLists_excludesClassicalAndNonMusic() {
+        fun file(genre: String?, podcast: Boolean = false) = MediaFileInfo(
+            uriString = "u", displayName = "d", sizeBytes = 1L, genre = genre, year = 2001,
+            isPodcast = podcast
+        )
+        org.junit.Assert.assertTrue(inDecadeLists(file("Rock")))
+        org.junit.Assert.assertTrue(inDecadeLists(file(null)))
+        org.junit.Assert.assertFalse(inDecadeLists(file("Classical")))
+        org.junit.Assert.assertFalse(inDecadeLists(file("Symphony Orchestra")))
+        org.junit.Assert.assertFalse(inDecadeLists(file("Rock", podcast = true)))
+    }
 }

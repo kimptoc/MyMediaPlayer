@@ -1773,7 +1773,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         count > SONG_BUCKET_THRESHOLD
 
     private fun buildDecadeCounts(files: List<MediaFileInfo>): Map<String, Int> =
-        files.groupingBy { file ->
+        files.asSequence().filter(::inDecadeLists).groupingBy { file ->
             decadeLabelForYear(file.year)
         }.eachCount()
 
