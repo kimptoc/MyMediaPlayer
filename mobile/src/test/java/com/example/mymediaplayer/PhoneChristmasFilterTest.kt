@@ -2,6 +2,7 @@ package com.example.mymediaplayer
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import com.example.mymediaplayer.shared.MediaCacheService
 import com.example.mymediaplayer.shared.MediaFileInfo
 import com.example.mymediaplayer.shared.PODCAST_GENRE
 import com.example.mymediaplayer.shared.PlaylistInfo
@@ -65,6 +66,37 @@ class PhoneChristmasFilterTest {
         viewModel.clearSelectedPlaylist()
         viewModel.updateSearchQuery("silent")
         assertEquals(listOf(carol), viewModel.uiState.value.search.searchResults)
+    }
+
+    @Test
+    fun showingThemAgain_reloadsListsThatWereEmptyBecauseEverySongWasHidden() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        clearPrefs(app)
+        val viewModel = MainViewModel(app)
+        seedUiState(
+            viewModel,
+            MainUiState(scan = ScanState(scannedFiles = listOf(carol, podcast), lastScanLimit = 10), isPreferencesLoading = false)
+        )
+        val cacheField = viewModel.javaClass.getDeclaredField("mediaCacheService")
+        cacheField.isAccessible = true
+        (cacheField.get(viewModel) as MediaCacheService).addAllFiles(listOf(carol, podcast))
+        viewModel.setHideChristmas(true)
+        viewModel.selectTab(LibraryTab.Albums)
+        // Loaded once the podcast's genre is listed; the albums are empty as the only song is hidden.
+        waitFor { viewModel.uiState.value.library.genres == listOf(PODCAST_GENRE) }
+        assertEquals(emptyList<String>(), viewModel.uiState.value.library.albums)
+
+        viewModel.setHideChristmas(false)
+        waitFor { viewModel.uiState.value.library.albums == listOf("Carols") }
+    }
+
+    private fun waitFor(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (!condition()) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            check(System.currentTimeMillis() < deadline) { "timed out" }
+            Thread.sleep(10)
+        }
     }
 
     @Test

@@ -168,6 +168,14 @@ class MyMusicService : MediaBrowserServiceCompat() {
         @VisibleForTesting
         internal const val SMART_PLAYLIST_CHRISTMAS = "christmas"
         private const val KEY_CHRISTMAS_VISIBILITY = "christmas_visibility"
+        // The smart playlists that leave out hidden Christmas songs: all but Christmas itself.
+        private val SMART_PLAYLISTS_HIDING_CHRISTMAS = listOf(
+            SMART_PLAYLIST_FAVORITES,
+            SMART_PLAYLIST_FLAGGED,
+            SMART_PLAYLIST_RECENTLY_ADDED,
+            SMART_PLAYLIST_MOST_PLAYED,
+            SMART_PLAYLIST_NOT_HEARD_RECENTLY
+        )
         private const val CUSTOM_ACTION_FLAG = "FLAG_TRACK"
 
         private val FOLDER_ART_CANDIDATES = listOf(
@@ -305,7 +313,12 @@ class MyMusicService : MediaBrowserServiceCompat() {
 
         private val SEARCH_PREFIX_REGEX = Regex("^(?:\\s*(?:play|shuffle)\\b\\s*)+")
         private val SHUFFLE_REGEX = Regex("\\bshuffle\\b")
-        private val CHRISTMAS_QUERY_REGEX = Regex("\\b(christmas|xmas|x-mas)\\b")
+        // A request for Christmas music in general, not a song with Christmas in its name
+        // ("play Last Christmas" stays a song search).
+        private val CHRISTMAS_QUERY_REGEX = Regex(
+            "^(?:(?:my|some|the)\\s+)?(?:favou?rite\\s+)?(?:christmas|xmas|x-mas)" +
+                "(?:\\s+(?:music|songs?|playlist|tunes|carols|hits))?$"
+        )
         private val secureRandom = SecureRandom()
     }
 
@@ -1908,6 +1921,12 @@ class MyMusicService : MediaBrowserServiceCompat() {
         notifyChildrenChanged(GENRES_ID)
         notifyChildrenChanged(ARTISTS_ID)
         notifyChildrenChanged(DECADES_ID)
+        // Lists inside those, which the car may be showing: the smart playlists and the
+        // list it last opened (an album, genre, letter and so on).
+        for (smartId in SMART_PLAYLISTS_HIDING_CHRISTMAS) {
+            notifyChildrenChanged(SMART_PLAYLIST_PREFIX + Uri.encode(smartId))
+        }
+        lastBrowseParentId?.let(::notifyChildrenChanged)
     }
 
     @VisibleForTesting
@@ -3118,9 +3137,15 @@ class MyMusicService : MediaBrowserServiceCompat() {
         } else {
             emptyList()
         }
+        val inParent = listFromParent.any { it.uriString == resolvedMediaId }
+        // A hidden Christmas song isn't in the visible songs, so it's queued with the
+        // other Christmas songs rather than played alone (#546).
+        val christmasFallback = !inParent && searchList.isEmpty() &&
+            mediaCacheService.isHiddenFromLibrary(fileInfo)
         val parentList = when {
-            listFromParent.isNotEmpty() -> listFromParent
+            listFromParent.isNotEmpty() && (inParent || !christmasFallback) -> listFromParent
             searchList.isNotEmpty() -> searchList
+            christmasFallback -> resolveSmartPlaylistTracksById(SMART_PLAYLIST_CHRISTMAS).orEmpty()
             mediaCacheService.cachedMusicFiles.isNotEmpty() -> mediaCacheService.cachedMusicFiles
             else -> emptyList()
         }
@@ -3134,7 +3159,11 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 currentQueueIndex = -1
                 currentPlaylistName = null
             } else {
-                currentPlaylistName = getPlaylistNameForSingleItem(parentId, searchList.isNotEmpty(), listFromParent.isEmpty())
+                currentPlaylistName = if (christmasFallback) {
+                    CHRISTMAS_PLAYLIST_TITLE
+                } else {
+                    getPlaylistNameForSingleItem(parentId, searchList.isNotEmpty(), listFromParent.isEmpty())
+                }
                 // Tapping a song in an album or list starts a whole new queue from it.
                 if (playlistQueue.size > 1) resetRepeatOneForNewQueue()
             }
@@ -3153,6 +3182,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
         return when {
             parentId == SONGS_ID -> mediaCacheService.cachedMusicFiles
             parentId == SONGS_ALL_ID -> mediaCacheService.cachedMusicFiles
+            parentId != null && parentId.startsWith(SMART_PLAYLIST_PREFIX) ->
+                resolveSmartPlaylistTracksById(Uri.decode(parentId.removePrefix(SMART_PLAYLIST_PREFIX)))
+                    ?: emptyList()
             parentId != null && parentId.startsWith(ALBUM_PREFIX) -> {
                 ensureMetadataIndexes()
                 val album = Uri.decode(parentId.removePrefix(ALBUM_PREFIX))
@@ -3202,6 +3234,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 if (query.isNotEmpty()) "Search: $query" else "Search Results"
             }
             parentId == SONGS_ID || parentId == SONGS_ALL_ID || listFromParentIsEmpty -> "All Songs"
+            parentId?.startsWith(SMART_PLAYLIST_PREFIX) == true ->
+                smartPlaylistTitleFromId(Uri.decode(parentId.removePrefix(SMART_PLAYLIST_PREFIX)))
             parentId?.startsWith(ALBUM_PREFIX) == true ->
                 Uri.decode(parentId.removePrefix(ALBUM_PREFIX))
             parentId?.startsWith(GENRE_PREFIX) == true ->
@@ -3540,7 +3574,13 @@ class MyMusicService : MediaBrowserServiceCompat() {
             return mediaCacheService.christmasFiles
                 .sortedWith(compareBy({ it.album.orEmpty().lowercase() }, { it.cleanTitle.lowercase() }))
         }
-        val all = mediaCacheService.cachedMusicFiles.ifEmpty { playlistQueue }
+        // The queue stands in only before the library has loaded: once it has, an empty list
+        // means every song is hidden, and the queue may be full of those hidden songs.
+        val all = if (mediaCacheService.hasCachedFiles()) {
+            mediaCacheService.cachedMusicFiles
+        } else {
+            playlistQueue
+        }
         if (all.isEmpty()) return null
         return when (smartId) {
             SMART_PLAYLIST_FAVORITES -> {
@@ -4145,7 +4185,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
         }
         val playlistCount = mediaCacheService.discoveredPlaylists.size
         val songCount = mediaCacheService.cachedMusicFiles.size
-        if (playlistCount > 0 || songCount > 0) {
+        // Any library at all, so the Christmas playlist stays reachable when every song is hidden.
+        if (playlistCount > 0 || mediaCacheService.hasCachedFiles()) {
             val playlistSubtitle = if (playlistCount > 0)
                 "$playlistCount playlist${if (playlistCount != 1) "s" else ""}"
             else

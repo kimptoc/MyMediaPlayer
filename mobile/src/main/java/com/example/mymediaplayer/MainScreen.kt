@@ -388,8 +388,8 @@ fun MainScreen(
     }
 
     PlaylistDialogs(
-        maxScannedFilesCount = remember(uiState.scan.scannedFiles) {
-            uiState.scan.scannedFiles.count { it.isMusic }
+        maxScannedFilesCount = remember(uiState.scan.scannedFiles, uiState.hideChristmas) {
+            libraryMusicFilesOf(uiState.scan.scannedFiles, uiState.hideChristmas).size
         },
         discoveredPlaylists = uiState.scan.discoveredPlaylists,
         playlistCountText = playlistCountText,
@@ -2937,7 +2937,12 @@ private fun MainScreenContent(
                 if (visibleSearchResults.isEmpty()) {
                     Text("No results for \"${uiState.search.searchQuery}\"")
                 } else if (uiState.library.selectedTab == LibraryTab.Albums) {
-                    val albumHits = buildAlbumSearchHits(visibleSearchResults, allMusicFiles)
+                    // Albums the Albums tab can open: none made only of hidden Christmas songs,
+                    // which are reached through the Christmas playlist instead (#546).
+                    val albumHits = buildAlbumSearchHits(
+                        visibleSearchResults.filterNot { uiState.hideChristmas && isChristmasMusic(it) },
+                        musicFiles
+                    )
                     AlbumSearchResultsSection(
                         query = uiState.search.searchQuery,
                         albumHits = albumHits,

@@ -49,6 +49,10 @@ private val CHRISTMAS_TITLE_REGEX = wordsRegex("christmas", "christmastime", "xm
  * Whether [file] is a Christmas song: its genre tag says Christmas or Holiday, its album or
  * title says Christmas or Xmas, or it sits in a folder named that way. Podcasts and
  * recordings never count.
+ *
+ * Only the first genre in a multi-genre tag is kept by the scan, so "Pop; Christmas" is read
+ * as Pop. Folders are seen only in a folder scan: a whole-device scan's MediaStore URIs carry
+ * no folder path.
  */
 fun isChristmasMusic(file: MediaFileInfo): Boolean {
     if (!file.isMusic) return false

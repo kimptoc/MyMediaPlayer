@@ -102,4 +102,64 @@ class MyMusicServiceChristmasTest {
         assertEquals(MyMusicService.SMART_PLAYLIST_CHRISTMAS, service.smartPlaylistIdFromQuery("my favorite xmas songs"))
         assertEquals("favorites", service.smartPlaylistIdFromQuery("my favorites"))
     }
+
+    @Test
+    fun voiceRequestForASongWithChristmasInItsNameIsASongSearch() {
+        val service = service(LocalDate.of(2026, 12, 20))
+        assertEquals(null, service.smartPlaylistIdFromQuery("last christmas"))
+        assertEquals(null, service.smartPlaylistIdFromQuery("christmas wrapping"))
+    }
+
+    @Test
+    fun otherSmartPlaylistsDontFallBackToTheQueueWhenEverySongIsHidden() {
+        val service = Robolectric.buildService(MyMusicService::class.java).create().get()
+        service.today = { LocalDate.of(2026, 7, 1) }
+        service.mediaCacheService.addAllFiles(listOf(carol))
+        service.applyChristmasVisibility(ChristmasVisibility.ALWAYS_HIDE)
+        setField(service, "playlistQueue", listOf(carol))
+
+        assertEquals(emptyList<MediaFileInfo>(), service.resolveSmartPlaylistTracksById("recently_added").orEmpty())
+        assertEquals(listOf(carol), service.resolveSmartPlaylistTracksById(MyMusicService.SMART_PLAYLIST_CHRISTMAS))
+    }
+
+    @Test
+    fun carHomeStillOffersPlaylistsWhenEverySongIsHidden() {
+        val service = Robolectric.buildService(MyMusicService::class.java).create().get()
+        service.today = { LocalDate.of(2026, 7, 1) }
+        service.mediaCacheService.addAllFiles(listOf(carol))
+        service.applyChristmasVisibility(ChristmasVisibility.ALWAYS_HIDE)
+
+        val ids = service.buildHomeItems().map { it.mediaId }
+        assertEquals(listOf(MyMusicService.PLAYLISTS_ID), ids)
+    }
+
+    @Test
+    fun tappingASongInTheChristmasPlaylistQueuesThePlaylist() = kotlinx.coroutines.runBlocking {
+        val carol2 = carol.copy(uriString = "content://media/external/audio/media/3", title = "White Christmas")
+        val service = service(LocalDate.of(2026, 7, 1))
+        service.mediaCacheService.addAllFiles(listOf(carol2))
+        service.applyChristmasVisibility(ChristmasVisibility.ALWAYS_HIDE)
+        setField(service, "lastBrowseParentId", "smart_playlist:" + MyMusicService.SMART_PLAYLIST_CHRISTMAS)
+
+        service.handlePlaySingleItemForTesting(carol2.uriString)
+
+        assertEquals(setOf(carol, carol2), service.currentPlaylistQueue().toSet())
+    }
+
+    @Test
+    fun tappingAHiddenSongElsewhereQueuesTheChristmasPlaylist() = kotlinx.coroutines.runBlocking {
+        val service = service(LocalDate.of(2026, 7, 1))
+        service.applyChristmasVisibility(ChristmasVisibility.ALWAYS_HIDE)
+        setField(service, "lastBrowseParentId", MyMusicService.SONGS_ID)
+
+        service.handlePlaySingleItemForTesting(carol.uriString)
+
+        assertEquals(listOf(carol), service.currentPlaylistQueue())
+    }
+
+    private fun setField(service: MyMusicService, name: String, value: Any?) {
+        val field = MyMusicService::class.java.getDeclaredField(name)
+        field.isAccessible = true
+        field.set(service, value)
+    }
 }

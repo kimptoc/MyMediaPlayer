@@ -86,7 +86,7 @@ class MediaCacheService {
         synchronized(cacheLock) {
             _cachedFiles.clear()
             _cachedFiles.addAll(out)
-            _cachedMusicFiles = null
+            invalidateMusicLists()
             _cachedFilesByUri.clear()
             putFilesByUri(out)
             _discoveredPlaylists.clear()
@@ -429,13 +429,22 @@ class MediaCacheService {
                 updated = true
             }
             if (updated) {
-                _cachedMusicFiles = null
+                invalidateMusicLists()
             }
         }
     }
 
     private val _cachedFiles = mutableListOf<MediaFileInfo>()
     private var _cachedMusicFiles: List<MediaFileInfo>? = null
+    private var _allMusicFiles: List<MediaFileInfo>? = null
+    private var _christmasFiles: List<MediaFileInfo>? = null
+
+    /** Drops the lists derived from [_cachedFiles], so they're rebuilt when next read. */
+    private fun invalidateMusicLists() {
+        _cachedMusicFiles = null
+        _allMusicFiles = null
+        _christmasFiles = null
+    }
     val cachedFiles: List<MediaFileInfo>
         get() = synchronized(cacheLock) { _cachedFiles.toList() }
 
@@ -464,11 +473,15 @@ class MediaCacheService {
 
     /** Every song, Christmas songs included whether hidden or not. */
     val allMusicFiles: List<MediaFileInfo>
-        get() = synchronized(cacheLock) { _cachedFiles.filter { it.isMusic } }
+        get() = synchronized(cacheLock) {
+            _allMusicFiles ?: _cachedFiles.filter { it.isMusic }.also { _allMusicFiles = it }
+        }
 
     /** The songs in the Christmas playlist, shown whatever [hideChristmas] says. */
     val christmasFiles: List<MediaFileInfo>
-        get() = synchronized(cacheLock) { _cachedFiles.filter(::isChristmasMusic) }
+        get() = synchronized(cacheLock) {
+            _christmasFiles ?: _cachedFiles.filter(::isChristmasMusic).also { _christmasFiles = it }
+        }
 
     /**
      * Leaves Christmas songs out of [cachedMusicFiles] and the album, artist, genre and decade
@@ -480,6 +493,7 @@ class MediaCacheService {
             synchronized(cacheLock) {
                 if (field == value) return
                 field = value
+                // Only the visible list changes; allMusicFiles and christmasFiles stay valid.
                 _cachedMusicFiles = null
                 clearMetadataIndexes()
             }
@@ -504,6 +518,7 @@ class MediaCacheService {
     private val genreIndex = mutableMapOf<String, MutableList<MediaFileInfo>>()
     private val artistIndex = mutableMapOf<String, MutableList<MediaFileInfo>>()
     private val decadeIndex = mutableMapOf<String, MutableList<MediaFileInfo>>()
+    @Volatile
     private var albumArtistIndexed: Boolean = false
     private var maxFileLimit: Int = MAX_CACHE_SIZE
     private var foldersScanned: Int = 0
@@ -583,7 +598,7 @@ class MediaCacheService {
             synchronized(cacheLock) {
                 _cachedFiles.addAll(accepted)
                 if (accepted.isNotEmpty()) {
-                    _cachedMusicFiles = null
+                    invalidateMusicLists()
                 }
                 putFilesByUri(accepted)
                 albumArtistIndexed = false
@@ -720,7 +735,7 @@ class MediaCacheService {
         synchronized(cacheLock) {
             _cachedFiles.clear()
             _cachedFiles.addAll(files)
-            _cachedMusicFiles = null
+            invalidateMusicLists()
             _cachedFilesByUri.clear()
             putFilesByUri(files)
             _discoveredPlaylists.clear()
@@ -783,7 +798,7 @@ class MediaCacheService {
         synchronized(cacheLock) {
             if (_cachedFiles.size < MAX_CACHE_SIZE) {
                 _cachedFiles.add(fileInfo)
-                _cachedMusicFiles = null
+                invalidateMusicLists()
                 _cachedFilesByUri[fileInfo.uriString] = fileInfo
                 albumArtistIndexed = false
             }
@@ -798,7 +813,7 @@ class MediaCacheService {
             val toAdd = if (files.size > spaceLeft) files.take(spaceLeft) else files
             _cachedFiles.addAll(toAdd)
             if (toAdd.isNotEmpty()) {
-                _cachedMusicFiles = null
+                invalidateMusicLists()
             }
             putFilesByUri(toAdd)
             albumArtistIndexed = false
@@ -1006,7 +1021,7 @@ class MediaCacheService {
     fun clearFiles() {
         synchronized(cacheLock) {
             _cachedFiles.clear()
-            _cachedMusicFiles = null
+            invalidateMusicLists()
             _cachedFilesByUri.clear()
             clearMetadataIndexes()
         }
@@ -1021,7 +1036,7 @@ class MediaCacheService {
     fun clearCache() {
         synchronized(cacheLock) {
             _cachedFiles.clear()
-            _cachedMusicFiles = null
+            invalidateMusicLists()
             _cachedFilesByUri.clear()
             _discoveredPlaylists.clear()
             clearMetadataIndexes()
@@ -1031,7 +1046,7 @@ class MediaCacheService {
     // Drops rebuildable derived caches under memory pressure; _cachedFiles itself stays loaded.
     fun trimMemory() {
         synchronized(cacheLock) {
-            _cachedMusicFiles = null
+            invalidateMusicLists()
             clearMetadataIndexes()
         }
     }
@@ -1101,10 +1116,10 @@ class MediaCacheService {
         }
     }
 
-    fun albums(): List<String> = albumIndex.keys.sorted()
+    fun albums(): List<String> = synchronized(cacheLock) { albumIndex.keys.sorted() }
 
-    fun albumsByLatestAddedDesc(): List<String> {
-        return albumIndex.entries
+    fun albumsByLatestAddedDesc(): List<String> = synchronized(cacheLock) {
+        albumIndex.entries
             .sortedWith(
                 compareByDescending<Map.Entry<String, MutableList<MediaFileInfo>>> { entry ->
                     val latestAddedMs = entry.value.maxOfOrNull { file ->
@@ -1124,31 +1139,31 @@ class MediaCacheService {
             .map { it.key }
     }
 
-    fun genres(): List<String> = genreIndex.keys.sorted()
+    fun genres(): List<String> = synchronized(cacheLock) { genreIndex.keys.sorted() }
 
-    fun artists(): List<String> = artistIndex.keys.sorted()
+    fun artists(): List<String> = synchronized(cacheLock) { artistIndex.keys.sorted() }
 
-    fun decades(): List<String> {
+    fun decades(): List<String> = synchronized(cacheLock) {
         val labels = decadeIndex.keys.toMutableList()
         labels.remove(UNKNOWN_DECADE)
         labels.sortBy { it.removeSuffix("s").toIntOrNull() ?: Int.MAX_VALUE }
         if (decadeIndex.containsKey(UNKNOWN_DECADE)) {
             labels.add(UNKNOWN_DECADE)
         }
-        return labels
+        labels
     }
 
     fun songsForAlbum(album: String): List<MediaFileInfo> =
-        albumIndex[album]?.toList() ?: emptyList()
+        synchronized(cacheLock) { albumIndex[album]?.toList() ?: emptyList() }
 
     fun songsForGenre(genre: String): List<MediaFileInfo> =
-        genreIndex[genre]?.toList() ?: emptyList()
+        synchronized(cacheLock) { genreIndex[genre]?.toList() ?: emptyList() }
 
     fun songsForArtist(artist: String): List<MediaFileInfo> =
-        artistIndex[artist]?.toList() ?: emptyList()
+        synchronized(cacheLock) { artistIndex[artist]?.toList() ?: emptyList() }
 
     fun songsForDecade(decade: String): List<MediaFileInfo> =
-        decadeIndex[decade]?.toList() ?: emptyList()
+        synchronized(cacheLock) { decadeIndex[decade]?.toList() ?: emptyList() }
 
     /**
      * Songs only: podcasts and recordings are reached through their own genres (#530).

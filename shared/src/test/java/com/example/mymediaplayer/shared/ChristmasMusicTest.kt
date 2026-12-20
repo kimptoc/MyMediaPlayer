@@ -30,13 +30,16 @@ class ChristmasMusicTest {
         assertTrue(isChristmasMusic(song(genre = "Christmas")))
         assertTrue(isChristmasMusic(song(genre = "Holiday")))
         assertTrue(isChristmasMusic(song(genre = "Xmas")))
-        assertTrue(isChristmasMusic(song(genre = "Pop; Christmas")))
+        // The scan keeps only the first genre of a multi-genre tag, so this is what it passes on.
+        assertTrue(isChristmasMusic(song(genre = "Christmas Pop")))
     }
 
     @Test
     fun albumOrTitleMarksChristmasMusic() {
         assertTrue(isChristmasMusic(song(album = "A Very Special Christmas")))
         assertTrue(isChristmasMusic(song(album = "Noël")))
+        assertTrue(isChristmasMusic(song(album = "NOËL")))
+        assertTrue(isChristmasMusic(song(genre = "NoËl")))
         assertTrue(isChristmasMusic(song(title = "Last Christmas", album = "Make It Big")))
         assertTrue(isChristmasMusic(song(title = "Happy Xmas (War Is Over)")))
         assertTrue(isChristmasMusic(song(title = "Christmastime Is Here")))
@@ -47,6 +50,11 @@ class ChristmasMusicTest {
         val uri = "content://com.android.externalstorage.documents/tree/primary%3AMusic/document/" +
             "primary%3AMusic%2FChristmas%2Fsong.mp3"
         assertTrue(isChristmasMusic(song(uri = uri)))
+    }
+
+    @Test
+    fun mediaStoreUrisHaveNoFolderToMatch() {
+        assertFalse(isChristmasMusic(song(uri = "content://media/external/audio/media/25")))
     }
 
     @Test

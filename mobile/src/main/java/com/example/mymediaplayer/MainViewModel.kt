@@ -1157,7 +1157,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun createRandomPlaylist(count: Int) {
         val uri = resolvePlaylistTreeUri() ?: return
-        val files = musicFilesOf(_uiState.value.scan.scannedFiles)
+        val state = _uiState.value
+        val files = libraryMusicFilesOf(state.scan.scannedFiles, state.hideChristmas)
         if (files.isEmpty()) return
         val safeCount = count.coerceIn(1, files.size)
         val selected = files.shuffled().take(safeCount)
@@ -1303,13 +1304,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun setHideChristmas(hide: Boolean) {
         if (_uiState.value.hideChristmas == hide && mediaCacheService.hideChristmas == hide) return
+        // Checked before the indexes are dropped: the lists may be empty because every
+        // song was hidden, which still means they were loaded.
+        val wasLoaded = metadataKey != null || mediaCacheService.hasAlbumArtistIndexes() ||
+            _uiState.value.library.isMetadataLoading
         mediaCacheService.hideChristmas = hide
         metadataKey = null
         _uiState.update { it.copy(hideChristmas = hide) }
-        val lib = _uiState.value.library
-        if (lib.albums.isNotEmpty() || lib.genres.isNotEmpty() || lib.artists.isNotEmpty()) {
-            ensureMetadataLoaded()
-        }
+        if (wasLoaded) ensureMetadataLoaded()
         refreshSmartPlaylistSelection()
     }
 

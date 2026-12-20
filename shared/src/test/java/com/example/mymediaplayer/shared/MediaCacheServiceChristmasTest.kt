@@ -48,7 +48,8 @@ class MediaCacheServiceChristmasTest {
         assertEquals(listOf(rock), cache.songsForAlbum("Loud"))
         assertEquals(listOf(rock), cache.songsForDecade("1990s"))
         assertTrue(cache.songsForDecade("1970s").isEmpty())
-        assertFalse(cache.genres().contains(bucketGenre("Christmas")))
+        assertEquals(listOf(bucketGenre("Rock")), cache.genres())
+        assertTrue(cache.songsForGenre(bucketGenre("Pop")).isEmpty())
     }
 
     @Test
@@ -60,8 +61,30 @@ class MediaCacheServiceChristmasTest {
     }
 
     @Test
+    fun hidingWithWarmListsDropsThemAndRebuildsWithoutChristmasSongs() {
+        val cache = cache(hide = false)
+        assertEquals(3, cache.cachedMusicFiles.size)
+        assertEquals(listOf("Christmas Carols", "Loud"), cache.albums())
+
+        cache.hideChristmas = true
+        assertFalse(cache.hasAlbumArtistIndexes())
+        assertEquals(listOf(rock), cache.cachedMusicFiles)
+        cache.buildAlbumArtistIndexesFromCache()
+        assertEquals(listOf("Loud"), cache.albums())
+        assertEquals(listOf("Band"), cache.artists())
+    }
+
+    @Test
+    fun settingTheSameValueKeepsTheIndexes() {
+        val cache = cache(hide = true)
+        cache.hideChristmas = true
+        assertTrue(cache.hasAlbumArtistIndexes())
+    }
+
+    @Test
     fun changingTheSettingRebuildsTheLists() {
         val cache = cache(hide = true)
+        assertEquals(listOf(rock), cache.cachedMusicFiles)
         assertTrue(cache.hasAlbumArtistIndexes())
         cache.hideChristmas = false
         assertFalse(cache.hasAlbumArtistIndexes())
