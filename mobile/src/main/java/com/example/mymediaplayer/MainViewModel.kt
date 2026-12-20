@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.mymediaplayer.shared.isChristmasMusic
 import com.example.mymediaplayer.shared.MediaCacheService
 import com.example.mymediaplayer.shared.MediaFileInfo
 import com.example.mymediaplayer.shared.PlaylistInfo
@@ -109,7 +110,9 @@ data class MainUiState(
     val flaggedUris: Set<String> = emptySet(),
     val playCounts: Map<String, Int> = emptyMap(),
     val isPreferencesLoading: Boolean = true,
-    val lastPlayedAt: Map<String, Long> = emptyMap()
+    val lastPlayedAt: Map<String, Long> = emptyMap(),
+    // Whether Christmas songs are left out of the main lists today (#546).
+    val hideChristmas: Boolean = false
 )
 
 enum class LibraryTab(val label: String) {
@@ -140,6 +143,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         const val SMART_RECENTLY_ADDED = "${SMART_PREFIX}recently_added"
         const val SMART_MOST_PLAYED = "${SMART_PREFIX}most_played"
         const val SMART_NOT_HEARD_RECENTLY = "${SMART_PREFIX}not_heard_recently"
+        const val SMART_CHRISTMAS = "${SMART_PREFIX}christmas"
 
         fun buildScanCacheKey(treeUri: Uri, maxFiles: Int, deepScan: Boolean): String =
             "${treeUri}|$maxFiles|deep=$deepScan"
@@ -1293,6 +1297,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    /**
+     * Hides or shows Christmas songs in the main lists (#546). The album, artist and genre
+     * lists are rebuilt now if they've been loaded, otherwise when their tab is next opened.
+     */
+    fun setHideChristmas(hide: Boolean) {
+        if (_uiState.value.hideChristmas == hide && mediaCacheService.hideChristmas == hide) return
+        mediaCacheService.hideChristmas = hide
+        metadataKey = null
+        _uiState.update { it.copy(hideChristmas = hide) }
+        val lib = _uiState.value.library
+        if (lib.albums.isNotEmpty() || lib.genres.isNotEmpty() || lib.artists.isNotEmpty()) {
+            ensureMetadataLoaded()
+        }
+        refreshSmartPlaylistSelection()
+    }
+
     fun toggleFlaggedUri(uriString: String) {
         val current = _uiState.value
         val updated = if (uriString in current.flaggedUris) {
@@ -1541,8 +1561,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun smartPlaylistSongs(smartId: String): List<MediaFileInfo> {
         val current = _uiState.value
         if (current.isPreferencesLoading) return emptyList()
-        // Matches the service's smart playlists, which leave out podcasts and recordings.
-        val files = musicFilesOf(current.scan.scannedFiles)
+        // Matches the service's smart playlists, which leave out podcasts and recordings,
+        // and hidden Christmas songs, except from the Christmas playlist itself (#546).
+        if (smartId == SMART_CHRISTMAS) {
+            return current.scan.scannedFiles
+                .filter(::isChristmasMusic)
+                .sortedWith(compareBy({ it.album.orEmpty().lowercase(Locale.US) }, { it.cleanTitle.lowercase(Locale.US) }))
+        }
+        val files = libraryMusicFilesOf(current.scan.scannedFiles, current.hideChristmas)
         return when (smartId) {
             SMART_FAVORITES -> getFavoriteSongs(files, current.favoriteUris)
             SMART_FLAGGED -> getFlaggedSongs(files, current.flaggedUris)

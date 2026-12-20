@@ -69,6 +69,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.unit.dp
+import com.example.mymediaplayer.shared.CHRISTMAS_PLAYLIST_TITLE
+import com.example.mymediaplayer.shared.isChristmasMusic
 import com.example.mymediaplayer.shared.libraryGenreOf
 import com.example.mymediaplayer.shared.MediaFileInfo
 import com.example.mymediaplayer.shared.PlaylistInfo
@@ -1285,6 +1287,14 @@ internal fun buildAlbumSearchHits(
 internal fun musicFilesOf(files: List<MediaFileInfo>): List<MediaFileInfo> =
     files.filter { it.isMusic }
 
+/** The songs in the main lists: [musicFilesOf], less Christmas songs while they're hidden (#546). */
+internal fun libraryMusicFilesOf(files: List<MediaFileInfo>, hideChristmas: Boolean): List<MediaFileInfo> =
+    files.filter { it.isMusic && !(hideChristmas && isChristmasMusic(it)) }
+
+/** Every file in the Genres tab: podcasts and recordings too, but not hidden Christmas songs. */
+internal fun libraryFilesOf(files: List<MediaFileInfo>, hideChristmas: Boolean): List<MediaFileInfo> =
+    if (hideChristmas) files.filterNot(::isChristmasMusic) else files
+
 internal fun buildAlbumCounts(files: List<MediaFileInfo>): Map<String, Int> =
     buildCounts(files) { it.album?.ifBlank { null } ?: "Unknown Album" }
 
@@ -1296,6 +1306,7 @@ internal fun buildGenreCounts(files: List<MediaFileInfo>): Map<String, Int> =
 
 private fun buildSmartPlaylistCounts(
     files: List<MediaFileInfo>,
+    christmasCount: Int,
     favoriteUris: Set<String>,
     flaggedUris: Set<String>,
     playCounts: Map<String, Int>
@@ -1304,7 +1315,8 @@ private fun buildSmartPlaylistCounts(
     MainViewModel.SMART_FLAGGED to files.count { it.uriString in flaggedUris },
     MainViewModel.SMART_RECENTLY_ADDED to files.size,
     MainViewModel.SMART_MOST_PLAYED to files.count { (playCounts[it.uriString] ?: 0) > 0 },
-    MainViewModel.SMART_NOT_HEARD_RECENTLY to files.size
+    MainViewModel.SMART_NOT_HEARD_RECENTLY to files.size,
+    MainViewModel.SMART_CHRISTMAS to christmasCount
 )
 
 // Names the Songs tab's queue after its filters, so a decade list isn't called "All Songs".
@@ -2910,7 +2922,11 @@ private fun MainScreenContent(
             }
 
             // Podcasts and recordings live only in their own genre (#252, #530), so every other list uses musicFiles.
-            val musicFiles = remember(uiState.scan.scannedFiles) { musicFilesOf(uiState.scan.scannedFiles) }
+            // Hidden Christmas songs are left out too, but stay in search and the Christmas playlist (#546).
+            val musicFiles = remember(uiState.scan.scannedFiles, uiState.hideChristmas) {
+                libraryMusicFilesOf(uiState.scan.scannedFiles, uiState.hideChristmas)
+            }
+            val allMusicFiles = remember(uiState.scan.scannedFiles) { musicFilesOf(uiState.scan.scannedFiles) }
             if (uiState.search.searchQuery.isNotBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 val visibleSearchResults = if (searchFavoritesOnly) {
@@ -2921,7 +2937,7 @@ private fun MainScreenContent(
                 if (visibleSearchResults.isEmpty()) {
                     Text("No results for \"${uiState.search.searchQuery}\"")
                 } else if (uiState.library.selectedTab == LibraryTab.Albums) {
-                    val albumHits = buildAlbumSearchHits(visibleSearchResults, musicFiles)
+                    val albumHits = buildAlbumSearchHits(visibleSearchResults, allMusicFiles)
                     AlbumSearchResultsSection(
                         query = uiState.search.searchQuery,
                         albumHits = albumHits,
@@ -2997,7 +3013,9 @@ private fun MainScreenContent(
 
             val albumCounts = remember(musicFiles) { buildAlbumCounts(musicFiles) }
             val artistCounts = remember(musicFiles) { buildArtistCounts(musicFiles) }
-            val genreCounts = remember(uiState.scan.scannedFiles) { buildGenreCounts(uiState.scan.scannedFiles) }
+            val genreCounts = remember(uiState.scan.scannedFiles, uiState.hideChristmas) {
+                buildGenreCounts(libraryFilesOf(uiState.scan.scannedFiles, uiState.hideChristmas))
+            }
             val tabs = LibraryTab.values().toList()
             ScrollableTabRow(
                 selectedTabIndex = tabs.indexOf(uiState.library.selectedTab),
@@ -3088,11 +3106,17 @@ private fun MainScreenContent(
                             PlaylistInfo(
                                 uriString = MainViewModel.SMART_NOT_HEARD_RECENTLY,
                                 displayName = "Haven't Heard In A While.m3u"
+                            ),
+                            PlaylistInfo(
+                                uriString = MainViewModel.SMART_CHRISTMAS,
+                                displayName = "$CHRISTMAS_PLAYLIST_TITLE.m3u"
                             )
                         )
                     }
+                    val christmasCount = remember(allMusicFiles) { allMusicFiles.count(::isChristmasMusic) }
                     val songCounts = remember(
                         musicFiles,
+                        christmasCount,
                         uiState.favoriteUris,
                         uiState.flaggedUris,
                         uiState.playCounts,
@@ -3100,6 +3124,7 @@ private fun MainScreenContent(
                     ) {
                         buildSmartPlaylistCounts(
                             files = musicFiles,
+                            christmasCount = christmasCount,
                             favoriteUris = uiState.favoriteUris,
                             flaggedUris = uiState.flaggedUris,
                             playCounts = uiState.playCounts

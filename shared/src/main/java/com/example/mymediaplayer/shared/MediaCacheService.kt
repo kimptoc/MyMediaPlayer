@@ -448,15 +448,46 @@ class MediaCacheService {
 
     fun hasCachedFiles(): Boolean = synchronized(cacheLock) { _cachedFiles.isNotEmpty() }
 
+    /**
+     * The songs in the main lists: no podcasts or recordings, and no Christmas songs while
+     * [hideChristmas] is set (#546).
+     */
     val cachedMusicFiles: List<MediaFileInfo>
         get() = synchronized(cacheLock) {
             var result = _cachedMusicFiles
             if (result == null) {
-                result = _cachedFiles.filter { it.isMusic }
+                result = _cachedFiles.filter { it.isMusic && !isHiddenFromLibrary(it) }
                 _cachedMusicFiles = result
             }
             result
         }
+
+    /** Every song, Christmas songs included whether hidden or not. */
+    val allMusicFiles: List<MediaFileInfo>
+        get() = synchronized(cacheLock) { _cachedFiles.filter { it.isMusic } }
+
+    /** The songs in the Christmas playlist, shown whatever [hideChristmas] says. */
+    val christmasFiles: List<MediaFileInfo>
+        get() = synchronized(cacheLock) { _cachedFiles.filter(::isChristmasMusic) }
+
+    /**
+     * Leaves Christmas songs out of [cachedMusicFiles] and the album, artist, genre and decade
+     * indexes (#546). Changing it drops both, so they're rebuilt with or without them.
+     */
+    @Volatile
+    var hideChristmas: Boolean = false
+        set(value) {
+            synchronized(cacheLock) {
+                if (field == value) return
+                field = value
+                _cachedMusicFiles = null
+                clearMetadataIndexes()
+            }
+        }
+
+    /** Whether [file] is left out of the main lists. */
+    fun isHiddenFromLibrary(file: MediaFileInfo): Boolean =
+        hideChristmas && isChristmasMusic(file)
 
     private val _cachedFilesByUri = mutableMapOf<String, MediaFileInfo>()
     fun getFileIndexByUri(): Map<String, MediaFileInfo> = synchronized(cacheLock) { _cachedFilesByUri.toMap() }
@@ -1119,11 +1150,14 @@ class MediaCacheService {
     fun songsForDecade(decade: String): List<MediaFileInfo> =
         decadeIndex[decade]?.toList() ?: emptyList()
 
-    /** Songs only: podcasts and recordings are reached through their own genres (#530). */
+    /**
+     * Songs only: podcasts and recordings are reached through their own genres (#530).
+     * Hidden Christmas songs are still found: searching for one is asking for it (#546).
+     */
     fun searchFiles(query: String): List<MediaFileInfo> {
         val needle = query.trim()
         if (needle.isBlank()) return emptyList()
-        return cachedMusicFiles.filter { file ->
+        return allMusicFiles.filter { file ->
             val haystack = buildString {
                 append(file.cleanTitle)
                 file.artist?.let { append(' ').append(it) }
@@ -1199,6 +1233,7 @@ class MediaCacheService {
             genreIdx.getOrPut(libraryGenreOf(file)) { mutableListOf() }.add(file)
             return
         }
+        if (isHiddenFromLibrary(file)) return
         val album = file.album?.ifBlank { null } ?: "Unknown Album"
         val artist = file.artist?.ifBlank { null } ?: "Unknown Artist"
         val genre = bucketGenre(file.genre)

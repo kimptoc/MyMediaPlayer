@@ -398,7 +398,7 @@ class MyMusicServiceTest {
 
         val entries = service.playlistEntriesForBrowse(discovered)
 
-        assertEquals(7, entries.size)
+        assertEquals(8, entries.size)
         assertEquals("User One", entries[0].title)
         assertEquals("User Two", entries[1].title)
         assertTrue(entries[0].mediaId.startsWith("playlist:"))
@@ -594,12 +594,13 @@ class MyMusicServiceTest {
 
         val entries = service.playlistEntriesForBrowse(emptyList())
 
-        assertEquals(5, entries.size)
+        assertEquals(6, entries.size)
         assertEquals("Favorites", entries[0].title)
         assertEquals("Flagged", entries[1].title)
         assertEquals("Recently Added", entries[2].title)
         assertEquals("Most Played", entries[3].title)
         assertEquals("Haven't Heard In A While", entries[4].title)
+        assertEquals(CHRISTMAS_PLAYLIST_TITLE, entries[5].title)
         assertNotNull(entries.firstOrNull { it.mediaId.endsWith("favorites") })
     }
 
