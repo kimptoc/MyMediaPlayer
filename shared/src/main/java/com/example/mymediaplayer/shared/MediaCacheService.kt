@@ -1202,11 +1202,12 @@ class MediaCacheService {
         val album = file.album?.ifBlank { null } ?: "Unknown Album"
         val artist = file.artist?.ifBlank { null } ?: "Unknown Artist"
         val genre = bucketGenre(file.genre)
-        val decade = decadeLabel(file.year)
         albumIdx.getOrPut(album) { mutableListOf() }.add(file)
         artistIdx.getOrPut(artist) { mutableListOf() }.add(file)
         genreIdx.getOrPut(genre) { mutableListOf() }.add(file)
-        decadeIdx.getOrPut(decade) { mutableListOf() }.add(file)
+        if (inDecadeLists(file)) {
+            decadeIdx.getOrPut(decadeLabel(file.year)) { mutableListOf() }.add(file)
+        }
     }
 
     private fun normalizeGenre(raw: String?): String {

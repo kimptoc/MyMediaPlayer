@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.unit.dp
+import com.example.mymediaplayer.shared.inDecadeLists
 import com.example.mymediaplayer.shared.libraryGenreOf
 import com.example.mymediaplayer.shared.MediaFileInfo
 import com.example.mymediaplayer.shared.PlaylistInfo
@@ -1260,7 +1261,11 @@ private inline fun buildCounts(
 ): Map<String, Int> = files.groupingBy(selector).eachCount()
 
 internal fun filterSongsByDecade(files: List<MediaFileInfo>, decade: String?): List<MediaFileInfo> =
-    if (decade != null) files.filter { decadeLabelForYear(it.year) == decade } else files
+    if (decade != null) {
+        files.filter { inDecadeLists(it) && decadeLabelForYear(it.year) == decade }
+    } else {
+        files
+    }
 
 // Search still finds podcasts and recordings, but the album index leaves them out, so their
 // albums aren't offered as hits: they would open to nothing.
@@ -3029,6 +3034,7 @@ private fun MainScreenContent(
                     val (selectedDecade, setSelectedDecade) = rememberSaveable { mutableStateOf<String?>(null) }
                     val availableDecades = remember(musicFiles) {
                         musicFiles
+                            .filter(::inDecadeLists)
                             .map { decadeLabelForYear(it.year) }
                             .filter { it != "Unknown Decade" }
                             .distinct()

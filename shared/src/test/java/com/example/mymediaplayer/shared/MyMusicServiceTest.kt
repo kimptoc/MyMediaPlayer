@@ -452,6 +452,46 @@ class MyMusicServiceTest {
     }
 
     @Test
+    fun buildHomeItems_hidesDecadesTileWhenLibraryIsOnlyClassical() {
+        val service = Robolectric.buildService(MyMusicService::class.java).get()
+        service.mediaCacheService.addFile(
+            MediaFileInfo(
+                uriString = "content://test/bach",
+                displayName = "Bach.mp3",
+                sizeBytes = 1L,
+                title = "Brandenburg Concerto",
+                genre = "Classical",
+                year = 2008
+            )
+        )
+
+        val ids = service.buildHomeItems().map { it.description.mediaId }
+
+        assertFalse(MyMusicService.DECADES_ID in ids)
+        assertTrue(MyMusicService.GENRES_ID in ids)
+    }
+
+    @Test
+    fun buildHomeItems_showsDecadesTileWhenNonClassicalSongsExist() {
+        val service = Robolectric.buildService(MyMusicService::class.java).get()
+        service.mediaCacheService.addFile(
+            MediaFileInfo(
+                uriString = "content://test/pop",
+                displayName = "Pop.mp3",
+                sizeBytes = 1L,
+                title = "Pop Song",
+                genre = "Pop",
+                year = 2008
+            )
+        )
+
+        val decades = service.buildHomeItems().find { it.description.mediaId == MyMusicService.DECADES_ID }
+
+        assertNotNull(decades)
+        assertEquals("1 decade", decades!!.description.subtitle)
+    }
+
+    @Test
     fun buildHomeItems_hidesAllCategoriesWhenCacheEmpty() {
         val service = Robolectric.buildService(MyMusicService::class.java).get()
         // No files added

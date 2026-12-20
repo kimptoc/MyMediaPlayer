@@ -1773,7 +1773,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         count > SONG_BUCKET_THRESHOLD
 
     private fun buildDecadeCounts(files: List<MediaFileInfo>): Map<String, Int> =
-        files.groupingBy { file ->
+        files.asSequence().filter(::inDecadeLists).groupingBy { file ->
             decadeLabelForYear(file.year)
         }.eachCount()
 
@@ -4107,15 +4107,18 @@ class MyMusicService : MediaBrowserServiceCompat() {
                     extras = childListExtras
                 )
             )
-            items.add(
-                createBrowsableMediaItem(
-                    mediaId = DECADES_ID,
-                    title = "Decades",
-                    subtitle = "$decadeCount decade${if (decadeCount != 1) "s" else ""}",
-                    iconResId = R.drawable.ic_auto_decades,
-                    extras = childListExtras
+            // A classical-only library has no decades (#544): don't offer an empty list.
+            if (decadeCount > 0) {
+                items.add(
+                    createBrowsableMediaItem(
+                        mediaId = DECADES_ID,
+                        title = "Decades",
+                        subtitle = "$decadeCount decade${if (decadeCount != 1) "s" else ""}",
+                        iconResId = R.drawable.ic_auto_decades,
+                        extras = childListExtras
+                    )
                 )
-            )
+            }
             items.add(
                 createBrowsableMediaItem(
                     mediaId = ALBUMS_ID,
