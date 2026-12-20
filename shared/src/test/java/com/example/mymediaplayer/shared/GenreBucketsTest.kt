@@ -37,4 +37,15 @@ class GenreBucketsTest {
         org.junit.Assert.assertFalse(inDecadeLists(file("Symphony Orchestra")))
         org.junit.Assert.assertFalse(inDecadeLists(file("Rock", podcast = true)))
     }
+
+    @Test
+    fun bucketGenre_recognisesCommonClassicalTags() {
+        for (tag in listOf("Concerto", "Symphony", "Symphonic", "Chamber Music", "Sonata",
+                "String Quartet", "Philharmonic", "Choral", "Requiem", "Early Music")) {
+            assertEquals(tag, CLASSICAL_GENRE, bucketGenre(tag))
+        }
+        // Earlier rules still win for crossover tags.
+        assertEquals("Rock/Metal", bucketGenre("Symphonic Metal"))
+        assertEquals("Pop", bucketGenre("Chamber Pop"))
+    }
 }

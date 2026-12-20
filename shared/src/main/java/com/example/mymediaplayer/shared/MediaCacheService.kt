@@ -1205,7 +1205,7 @@ class MediaCacheService {
         albumIdx.getOrPut(album) { mutableListOf() }.add(file)
         artistIdx.getOrPut(artist) { mutableListOf() }.add(file)
         genreIdx.getOrPut(genre) { mutableListOf() }.add(file)
-        if (genre != CLASSICAL_GENRE) {
+        if (inDecadeLists(file)) {
             decadeIdx.getOrPut(decadeLabel(file.year)) { mutableListOf() }.add(file)
         }
     }

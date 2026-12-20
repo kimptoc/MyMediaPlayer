@@ -62,7 +62,14 @@ private val GENRE_RULES = arrayOf(
     GenreRule("Electronic/Dance", contains = listOf("electronic", "edm", "house", "techno", "trance", "dubstep", "dnb", "drum and bass", "electro", "ambient", "breakbeat", "garage")),
     GenreRule("Country/Folk", contains = listOf("country", "bluegrass", "folk", "americana", "singer-songwriter", "acoustic")),
     GenreRule("Jazz/Blues", contains = listOf("jazz", "blues", "swing", "big band", "bebop", "fusion")),
-    GenreRule(CLASSICAL_GENRE, contains = listOf("classical", "orchestra", "baroque", "opera")),
+    GenreRule(
+        CLASSICAL_GENRE,
+        contains = listOf(
+            "classical", "orchestra", "baroque", "opera", "symphon", "concerto", "sonata",
+            "chamber music", "string quartet", "philharmonic", "choral", "oratorio", "cantata",
+            "requiem", "early music"
+        )
+    ),
     GenreRule("Latin", contains = listOf("latin", "reggaeton", "salsa", "bachata", "afrobeat")),
     GenreRule("Reggae", contains = listOf("reggae", "dancehall", "ska"), exact = listOf("dub")),
     GenreRule("Other", contains = listOf("soundtrack", "score", "ost", "musical", "spoken", "podcast", "audiobook"))
