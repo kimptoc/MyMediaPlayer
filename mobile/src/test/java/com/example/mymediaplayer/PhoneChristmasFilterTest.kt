@@ -75,16 +75,18 @@ class PhoneChristmasFilterTest {
         val viewModel = MainViewModel(app)
         seedUiState(
             viewModel,
-            MainUiState(scan = ScanState(scannedFiles = listOf(carol, podcast), lastScanLimit = 10), isPreferencesLoading = false)
+            MainUiState(scan = ScanState(scannedFiles = listOf(carol), lastScanLimit = 10), isPreferencesLoading = false)
         )
         val cacheField = viewModel.javaClass.getDeclaredField("mediaCacheService")
         cacheField.isAccessible = true
-        (cacheField.get(viewModel) as MediaCacheService).addAllFiles(listOf(carol, podcast))
+        val cache = cacheField.get(viewModel) as MediaCacheService
+        cache.addAllFiles(listOf(carol))
         viewModel.setHideChristmas(true)
         viewModel.selectTab(LibraryTab.Albums)
-        // Loaded once the podcast's genre is listed; the albums are empty as the only song is hidden.
-        waitFor { viewModel.uiState.value.library.genres == listOf(PODCAST_GENRE) }
-        assertEquals(emptyList<String>(), viewModel.uiState.value.library.albums)
+        // Every list is empty once loaded, as the only song is hidden.
+        waitFor { cache.hasAlbumArtistIndexes() && !viewModel.uiState.value.library.isMetadataLoading }
+        val loaded = viewModel.uiState.value.library
+        assertEquals(emptyList<String>(), loaded.albums + loaded.genres + loaded.artists)
 
         viewModel.setHideChristmas(false)
         waitFor { viewModel.uiState.value.library.albums == listOf("Carols") }

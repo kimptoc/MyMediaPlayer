@@ -316,8 +316,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
         // A request for Christmas music in general, not a song with Christmas in its name
         // ("play Last Christmas" stays a song search).
         private val CHRISTMAS_QUERY_REGEX = Regex(
-            "^(?:(?:my|some|the)\\s+)?(?:favou?rite\\s+)?(?:christmas|xmas|x-mas)" +
-                "(?:\\s+(?:music|songs?|playlist|tunes|carols|hits))?$"
+            "^(?:(?:all|my|some|the|of)\\s+)*(?:favou?rite\\s+)?(?:christmas|xmas|x-mas)" +
+                "(?:\\s+(?:music|songs?|playlist|tunes|carols|hits|favou?rites))*" +
+                "(?:\\s+(?:on\\s+)?shuffled?)?$"
         )
         private val secureRandom = SecureRandom()
     }
@@ -3137,13 +3138,15 @@ class MyMusicService : MediaBrowserServiceCompat() {
         } else {
             emptyList()
         }
+        // The list the song was tapped in, if it's in it: a song found by search while a
+        // playlist was open isn't, and is queued with the search results instead.
         val inParent = listFromParent.any { it.uriString == resolvedMediaId }
         // A hidden Christmas song isn't in the visible songs, so it's queued with the
         // other Christmas songs rather than played alone (#546).
         val christmasFallback = !inParent && searchList.isEmpty() &&
             mediaCacheService.isHiddenFromLibrary(fileInfo)
         val parentList = when {
-            listFromParent.isNotEmpty() && (inParent || !christmasFallback) -> listFromParent
+            inParent -> listFromParent
             searchList.isNotEmpty() -> searchList
             christmasFallback -> resolveSmartPlaylistTracksById(SMART_PLAYLIST_CHRISTMAS).orEmpty()
             mediaCacheService.cachedMusicFiles.isNotEmpty() -> mediaCacheService.cachedMusicFiles
@@ -3162,7 +3165,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 currentPlaylistName = if (christmasFallback) {
                     CHRISTMAS_PLAYLIST_TITLE
                 } else {
-                    getPlaylistNameForSingleItem(parentId, searchList.isNotEmpty(), listFromParent.isEmpty())
+                    getPlaylistNameForSingleItem(parentId, searchList.isNotEmpty() && !inParent, !inParent)
                 }
                 // Tapping a song in an album or list starts a whole new queue from it.
                 if (playlistQueue.size > 1) resetRepeatOneForNewQueue()
@@ -4185,8 +4188,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
         }
         val playlistCount = mediaCacheService.discoveredPlaylists.size
         val songCount = mediaCacheService.cachedMusicFiles.size
-        // Any library at all, so the Christmas playlist stays reachable when every song is hidden.
-        if (playlistCount > 0 || mediaCacheService.hasCachedFiles()) {
+        // Any songs, hidden or not, so the Christmas playlist stays reachable when every song
+        // is hidden. A library of only podcasts has no smart playlists to show.
+        if (playlistCount > 0 || mediaCacheService.allMusicFiles.isNotEmpty()) {
             val playlistSubtitle = if (playlistCount > 0)
                 "$playlistCount playlist${if (playlistCount != 1) "s" else ""}"
             else

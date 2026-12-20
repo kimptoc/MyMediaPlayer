@@ -924,7 +924,7 @@ fun getPlaylistCountValidation(maxCount: Int, playlistCountText: String): Pair<B
     val countValue = playlistCountText.toIntOrNull()
     val isValid = countValue != null && countValue in 1..maxCount
     val helperText = when {
-        maxCount == 0 -> "Scan a folder to enable playlists."
+        maxCount == 0 -> "No songs to pick from. Scan a folder, or show Christmas songs in Settings."
         countValue == null -> "Enter a number between 1 and $maxCount."
         countValue < 1 || countValue > maxCount -> "Enter a number between 1 and $maxCount."
         else -> "OK"

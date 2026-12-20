@@ -167,6 +167,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var pendingWholeDriveScanLimit: Int? = null
     private var playlistTreeUri: Uri? = null
     private var metadataKey: String? = null
+    // Bumped when the lists must be reloaded, so an older load that finishes later doesn't
+    // overwrite the newer lists.
+    @Volatile
+    private var metadataEpoch: Int = 0
 
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState
@@ -1310,6 +1314,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.value.library.isMetadataLoading
         mediaCacheService.hideChristmas = hide
         metadataKey = null
+        metadataEpoch++
         _uiState.update { it.copy(hideChristmas = hide) }
         if (wasLoaded) ensureMetadataLoaded()
         refreshSmartPlaylistSelection()
@@ -1437,6 +1442,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val current = _uiState.value
         val sourceKey = treeUri?.toString() ?: "whole_device:${current.scan.scannedFiles.size}"
         if (metadataKey == sourceKey && mediaCacheService.hasAlbumArtistIndexes()) return
+        val epoch = metadataEpoch
 
         viewModelScope.launch(Dispatchers.IO) {
             val cur = _uiState.value
@@ -1446,6 +1452,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             mediaCacheService.buildAlbumArtistIndexesFromCache()
             val artists = mediaCacheService.artists()
             val genres = mediaCacheService.genres()
+            // A newer load started (the Christmas setting changed): leave the lists to it.
+            if (epoch != metadataEpoch) return@launch
             metadataKey = sourceKey
             val cur2 = _uiState.value
             _uiState.value = cur2.copy(

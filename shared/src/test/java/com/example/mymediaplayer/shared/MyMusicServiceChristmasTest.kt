@@ -101,6 +101,9 @@ class MyMusicServiceChristmasTest {
         assertEquals(MyMusicService.SMART_PLAYLIST_CHRISTMAS, service.smartPlaylistIdFromQuery("christmas music"))
         assertEquals(MyMusicService.SMART_PLAYLIST_CHRISTMAS, service.smartPlaylistIdFromQuery("my favorite xmas songs"))
         assertEquals("favorites", service.smartPlaylistIdFromQuery("my favorites"))
+        for (q in listOf("all christmas songs", "christmas music on shuffle", "christmas favorites", "xmas songs shuffled")) {
+            assertEquals(q, MyMusicService.SMART_PLAYLIST_CHRISTMAS, service.smartPlaylistIdFromQuery(q))
+        }
     }
 
     @Test
@@ -143,7 +146,40 @@ class MyMusicServiceChristmasTest {
 
         service.handlePlaySingleItemForTesting(carol2.uriString)
 
-        assertEquals(setOf(carol, carol2), service.currentPlaylistQueue().toSet())
+        assertEquals(listOf(carol, carol2), service.currentPlaylistQueue())
+        assertEquals(CHRISTMAS_PLAYLIST_TITLE, getField(service, "currentPlaylistName"))
+    }
+
+    @Test
+    fun tappingASongInAnotherSmartPlaylistQueuesThatPlaylist() = kotlinx.coroutines.runBlocking {
+        val service = service(LocalDate.of(2026, 12, 20))
+        setField(service, "lastBrowseParentId", "smart_playlist:recently_added")
+
+        service.handlePlaySingleItemForTesting(rock.uriString)
+
+        // Recently Added puts the newer carol first; All Songs would keep library order.
+        assertEquals(listOf(carol, rock), service.currentPlaylistQueue())
+        assertEquals("Recently Added", getField(service, "currentPlaylistName"))
+    }
+
+    @Test
+    fun tappingASearchResultThatIsntInTheOpenPlaylistQueuesTheSearchResults() = kotlinx.coroutines.runBlocking {
+        val outsider = rock.copy(uriString = "content://media/external/audio/media/9", title = "Outsider", addedAtMs = 3L)
+        val service = service(LocalDate.of(2026, 12, 20))
+        MyMusicService.getPrefs(service).edit().putStringSet("favorite_uris", setOf(rock.uriString)).commit()
+        service.mediaCacheService.addAllFiles(listOf(outsider))
+        setField(service, "lastBrowseParentId", "smart_playlist:favorites")
+        setField(service, "lastSearchResults", listOf(outsider, carol))
+
+        service.handlePlaySingleItemForTesting(outsider.uriString)
+
+        assertEquals(listOf(outsider, carol), service.currentPlaylistQueue())
+    }
+
+    private fun getField(service: MyMusicService, name: String): Any? {
+        val field = MyMusicService::class.java.getDeclaredField(name)
+        field.isAccessible = true
+        return field.get(service)
     }
 
     @Test
