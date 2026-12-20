@@ -55,7 +55,7 @@ private val CHRISTMAS_SONG_TITLE_REGEX = wordsRegex(
         "frosty the snowman", "little drummer boy", "winter wonderland", "sleigh ride", "silver bells",
         "mary'?s boy child", "away in a manger", "oh? little town of bethlehem", "oh? holy night",
         "oh? come,? all ye faithful", "adeste fideles?", "oh? come,? oh? come,? emmanuel", "hark!? the herald",
-        "joy to the world", "god rest ye", "good king wenceslas", "we three kings", "carol of the bells",
+        "joy to the world" /* also Three Dog Night's hit; kept on purpose (#551) */, "god rest ye", "good king wenceslas", "we three kings", "carol of the bells",
         "deck the halls?", "do you hear what i hear", "what child is this", "the holly and the ivy",
         "in the bleak midwinter", "ding dong merrily", "once in royal david'?s city", "while shepherds watched",
         "it came upon a midnight clear", "angels from the realms of glory", "coventry carol", "twelve days of",
@@ -64,7 +64,7 @@ private val CHRISTMAS_SONG_TITLE_REGEX = wordsRegex(
 )
 
 /**
- * Whether [file] is a Christmas song: its genre tag says Christmas or Holiday, its album says
+ * Whether [file] is a Christmas song: its genre tag says Christmas, Holiday, Carols or Noel, its album says
  * Christmas, Holiday or Carols, its title says Christmas or Noel or is a well-known Christmas
  * song, or it sits in a folder named Christmas or Xmas. Podcasts and recordings never count.
  *
