@@ -70,8 +70,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.unit.dp
 import com.example.mymediaplayer.shared.CHRISTMAS_PLAYLIST_TITLE
+import com.example.mymediaplayer.shared.LibraryHiding
+import com.example.mymediaplayer.shared.WORSHIP_PLAYLIST_TITLE
 import com.example.mymediaplayer.shared.inDecadeLists
 import com.example.mymediaplayer.shared.isChristmasMusic
+import com.example.mymediaplayer.shared.isWorshipMusic
 import com.example.mymediaplayer.shared.libraryGenreOf
 import com.example.mymediaplayer.shared.MediaFileInfo
 import com.example.mymediaplayer.shared.PlaylistInfo
@@ -389,8 +392,8 @@ fun MainScreen(
     }
 
     PlaylistDialogs(
-        maxScannedFilesCount = remember(uiState.scan.scannedFiles, uiState.hideChristmas) {
-            libraryMusicFilesOf(uiState.scan.scannedFiles, uiState.hideChristmas).size
+        maxScannedFilesCount = remember(uiState.scan.scannedFiles, uiState.hiding) {
+            libraryMusicFilesOf(uiState.scan.scannedFiles, uiState.hiding).size
         },
         discoveredPlaylists = uiState.scan.discoveredPlaylists,
         playlistCountText = playlistCountText,
@@ -925,7 +928,7 @@ fun getPlaylistCountValidation(maxCount: Int, playlistCountText: String): Pair<B
     val countValue = playlistCountText.toIntOrNull()
     val isValid = countValue != null && countValue in 1..maxCount
     val helperText = when {
-        maxCount == 0 -> "No songs to pick from. Scan a folder, or show Christmas songs in Settings."
+        maxCount == 0 -> "No songs to pick from. Scan a folder, or show hidden songs in Settings."
         countValue == null -> "Enter a number between 1 and $maxCount."
         countValue < 1 || countValue > maxCount -> "Enter a number between 1 and $maxCount."
         else -> "OK"
@@ -1292,13 +1295,16 @@ internal fun buildAlbumSearchHits(
 internal fun musicFilesOf(files: List<MediaFileInfo>): List<MediaFileInfo> =
     files.filter { it.isMusic }
 
-/** The songs in the main lists: [musicFilesOf], less Christmas songs while they're hidden (#546). */
-internal fun libraryMusicFilesOf(files: List<MediaFileInfo>, hideChristmas: Boolean): List<MediaFileInfo> =
-    files.filter { it.isMusic && !(hideChristmas && isChristmasMusic(it)) }
+/**
+ * The songs in the main lists: [musicFilesOf], less the Christmas and worship songs [hiding]
+ * leaves out (#546, #548).
+ */
+internal fun libraryMusicFilesOf(files: List<MediaFileInfo>, hiding: LibraryHiding): List<MediaFileInfo> =
+    files.filter { it.isMusic && !hiding.hides(it) }
 
-/** Every file in the Genres tab: podcasts and recordings too, but not hidden Christmas songs. */
-internal fun libraryFilesOf(files: List<MediaFileInfo>, hideChristmas: Boolean): List<MediaFileInfo> =
-    if (hideChristmas) files.filterNot(::isChristmasMusic) else files
+/** Every file in the Genres tab: podcasts and recordings too, but not hidden songs. */
+internal fun libraryFilesOf(files: List<MediaFileInfo>, hiding: LibraryHiding): List<MediaFileInfo> =
+    if (hiding.hidesAnything) files.filterNot(hiding::hides) else files
 
 internal fun buildAlbumCounts(files: List<MediaFileInfo>): Map<String, Int> =
     buildCounts(files) { it.album?.ifBlank { null } ?: "Unknown Album" }
@@ -1312,6 +1318,7 @@ internal fun buildGenreCounts(files: List<MediaFileInfo>): Map<String, Int> =
 private fun buildSmartPlaylistCounts(
     files: List<MediaFileInfo>,
     christmasCount: Int,
+    worshipCount: Int,
     favoriteUris: Set<String>,
     flaggedUris: Set<String>,
     playCounts: Map<String, Int>
@@ -1321,7 +1328,8 @@ private fun buildSmartPlaylistCounts(
     MainViewModel.SMART_RECENTLY_ADDED to files.size,
     MainViewModel.SMART_MOST_PLAYED to files.count { (playCounts[it.uriString] ?: 0) > 0 },
     MainViewModel.SMART_NOT_HEARD_RECENTLY to files.size,
-    MainViewModel.SMART_CHRISTMAS to christmasCount
+    MainViewModel.SMART_CHRISTMAS to christmasCount,
+    MainViewModel.SMART_WORSHIP to worshipCount
 )
 
 // Names the Songs tab's queue after its filters, so a decade list isn't called "All Songs".
@@ -2927,9 +2935,10 @@ private fun MainScreenContent(
             }
 
             // Podcasts and recordings live only in their own genre (#252, #530), so every other list uses musicFiles.
-            // Hidden Christmas songs are left out too, but stay in search and the Christmas playlist (#546).
-            val musicFiles = remember(uiState.scan.scannedFiles, uiState.hideChristmas) {
-                libraryMusicFilesOf(uiState.scan.scannedFiles, uiState.hideChristmas)
+            // Hidden Christmas and worship songs are left out too, but stay in search and their
+            // own playlists (#546, #548).
+            val musicFiles = remember(uiState.scan.scannedFiles, uiState.hiding) {
+                libraryMusicFilesOf(uiState.scan.scannedFiles, uiState.hiding)
             }
             val allMusicFiles = remember(uiState.scan.scannedFiles) { musicFilesOf(uiState.scan.scannedFiles) }
             if (uiState.search.searchQuery.isNotBlank()) {
@@ -2942,10 +2951,10 @@ private fun MainScreenContent(
                 if (visibleSearchResults.isEmpty()) {
                     Text("No results for \"${uiState.search.searchQuery}\"")
                 } else if (uiState.library.selectedTab == LibraryTab.Albums) {
-                    // Albums the Albums tab can open: none made only of hidden Christmas songs,
-                    // which are reached through the Christmas playlist instead (#546).
+                    // Albums the Albums tab can open: none made only of hidden songs, which are
+                    // reached through the Christmas or Worship playlist instead (#546, #548).
                     val albumHits = buildAlbumSearchHits(
-                        visibleSearchResults.filterNot { uiState.hideChristmas && isChristmasMusic(it) },
+                        visibleSearchResults.filterNot(uiState.hiding::hides),
                         musicFiles
                     )
                     AlbumSearchResultsSection(
@@ -3023,8 +3032,8 @@ private fun MainScreenContent(
 
             val albumCounts = remember(musicFiles) { buildAlbumCounts(musicFiles) }
             val artistCounts = remember(musicFiles) { buildArtistCounts(musicFiles) }
-            val genreCounts = remember(uiState.scan.scannedFiles, uiState.hideChristmas) {
-                buildGenreCounts(libraryFilesOf(uiState.scan.scannedFiles, uiState.hideChristmas))
+            val genreCounts = remember(uiState.scan.scannedFiles, uiState.hiding) {
+                buildGenreCounts(libraryFilesOf(uiState.scan.scannedFiles, uiState.hiding))
             }
             val tabs = LibraryTab.values().toList()
             ScrollableTabRow(
@@ -3121,13 +3130,19 @@ private fun MainScreenContent(
                             PlaylistInfo(
                                 uriString = MainViewModel.SMART_CHRISTMAS,
                                 displayName = "$CHRISTMAS_PLAYLIST_TITLE.m3u"
+                            ),
+                            PlaylistInfo(
+                                uriString = MainViewModel.SMART_WORSHIP,
+                                displayName = "$WORSHIP_PLAYLIST_TITLE.m3u"
                             )
                         )
                     }
                     val christmasCount = remember(allMusicFiles) { allMusicFiles.count(::isChristmasMusic) }
+                    val worshipCount = remember(allMusicFiles) { allMusicFiles.count(::isWorshipMusic) }
                     val songCounts = remember(
                         musicFiles,
                         christmasCount,
+                        worshipCount,
                         uiState.favoriteUris,
                         uiState.flaggedUris,
                         uiState.playCounts,
@@ -3136,6 +3151,7 @@ private fun MainScreenContent(
                         buildSmartPlaylistCounts(
                             files = musicFiles,
                             christmasCount = christmasCount,
+                            worshipCount = worshipCount,
                             favoriteUris = uiState.favoriteUris,
                             flaggedUris = uiState.flaggedUris,
                             playCounts = uiState.playCounts

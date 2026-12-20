@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.mymediaplayer.shared.ChristmasVisibility
+import com.example.mymediaplayer.shared.WorshipVisibility
 import com.example.mymediaplayer.shared.TtsBackend
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,6 +47,8 @@ fun SettingsScreen(
     onToggleTrackVoiceOutro: () -> Unit,
     christmasVisibility: ChristmasVisibility,
     onSetChristmasVisibility: (ChristmasVisibility) -> Unit,
+    worshipVisibility: WorshipVisibility,
+    onSetWorshipVisibility: (WorshipVisibility) -> Unit,
     cloudAnnouncementKiloKey: String,
     cloudAnnouncementTtsKey: String,
     cloudAnnouncementGeminiKey: String,
@@ -82,6 +85,8 @@ fun SettingsScreen(
             onShowCloudAnnouncementSettingsDialog = { setShowCloudAnnouncementSettingsDialog(true) },
             christmasVisibility = christmasVisibility,
             onSetChristmasVisibility = onSetChristmasVisibility,
+            worshipVisibility = worshipVisibility,
+            onSetWorshipVisibility = onSetWorshipVisibility,
             bluetoothAutoPlayEnabled = bluetoothAutoPlayEnabled,
             onToggleBluetoothAutoPlay = onToggleBluetoothAutoPlay,
             onAddCurrentBluetoothDevice = onAddCurrentBluetoothDevice,
@@ -161,7 +166,9 @@ private fun VoiceAnnouncementsSection(
 @Composable
 private fun LibrarySection(
     christmasVisibility: ChristmasVisibility,
-    onSetChristmasVisibility: (ChristmasVisibility) -> Unit
+    onSetChristmasVisibility: (ChristmasVisibility) -> Unit,
+    worshipVisibility: WorshipVisibility,
+    onSetWorshipVisibility: (WorshipVisibility) -> Unit
 ) {
     Text(
         text = "Library",
@@ -170,33 +177,64 @@ private fun LibrarySection(
         modifier = Modifier.padding(bottom = 8.dp)
     )
 
+    HiddenSongsChoice(
+        title = "Christmas songs in the main lists",
+        hint = "Hidden songs stay in the Christmas playlist and in search.",
+        options = ChristmasVisibility.entries,
+        selected = christmasVisibility,
+        label = { it.displayName },
+        onSelect = onSetChristmasVisibility
+    )
+
+    Spacer(modifier = Modifier.height(12.dp))
+
+    HiddenSongsChoice(
+        title = "Hymns and worship songs in the main lists",
+        hint = "Hidden songs stay in the Worship playlist and in search.",
+        options = WorshipVisibility.entries,
+        selected = worshipVisibility,
+        label = { it.displayName },
+        onSelect = onSetWorshipVisibility
+    )
+}
+
+/** A titled radio group choosing when a kind of song is hidden (#546, #548). */
+@Composable
+private fun <T> HiddenSongsChoice(
+    title: String,
+    hint: String,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit
+) {
     Text(
-        text = "Christmas songs in the main lists",
+        text = title,
         style = MaterialTheme.typography.bodyLarge
     )
     Text(
-        text = "Hidden songs stay in the Christmas playlist and in search.",
+        text = hint,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-    ChristmasVisibility.entries.forEach { option ->
+    options.forEach { option ->
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectable(
-                    selected = christmasVisibility == option,
-                    onClick = { onSetChristmasVisibility(option) },
+                    selected = selected == option,
+                    onClick = { onSelect(option) },
                     role = Role.RadioButton
                 )
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RadioButton(
-                selected = christmasVisibility == option,
+                selected = selected == option,
                 onClick = null
             )
             Text(
-                text = option.displayName,
+                text = label(option),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(start = 8.dp)
             )
@@ -531,6 +569,8 @@ private fun SettingsScreenContent(
     onShowCloudAnnouncementSettingsDialog: () -> Unit,
     christmasVisibility: ChristmasVisibility,
     onSetChristmasVisibility: (ChristmasVisibility) -> Unit,
+    worshipVisibility: WorshipVisibility,
+    onSetWorshipVisibility: (WorshipVisibility) -> Unit,
     bluetoothAutoPlayEnabled: Boolean,
     onToggleBluetoothAutoPlay: () -> Unit,
     onAddCurrentBluetoothDevice: () -> Unit,
@@ -558,7 +598,9 @@ private fun SettingsScreenContent(
 
         LibrarySection(
             christmasVisibility = christmasVisibility,
-            onSetChristmasVisibility = onSetChristmasVisibility
+            onSetChristmasVisibility = onSetChristmasVisibility,
+            worshipVisibility = worshipVisibility,
+            onSetWorshipVisibility = onSetWorshipVisibility
         )
 
         Spacer(modifier = Modifier.height(16.dp))

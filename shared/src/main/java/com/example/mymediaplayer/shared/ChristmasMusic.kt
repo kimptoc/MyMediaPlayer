@@ -1,6 +1,5 @@
 package com.example.mymediaplayer.shared
 
-import java.net.URLDecoder
 import java.time.LocalDate
 
 /** Title of the smart playlist that holds every Christmas song, hidden or not (#546). */
@@ -37,10 +36,7 @@ fun shouldHideChristmas(visibility: ChristmasVisibility, date: LocalDate = Local
     }
 
 // Whole words only, so an album called "Noelle" doesn't count. "Holiday" counts only as a genre,
-// not in a title. Lookarounds rather than \b, which treats "ë" as a word break.
-private fun wordsRegex(vararg words: String): Regex =
-    Regex("(?<![\\p{L}\\p{N}])(${words.joinToString("|")})(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
-
+// not in a title.
 private val CHRISTMAS_GENRE_REGEX = wordsRegex("christmas", "christmastime", "xmas", "x-mas", "holiday", "holidays", "noel", "noël")
 private val CHRISTMAS_ALBUM_REGEX = wordsRegex("christmas", "christmastime", "xmas", "x-mas", "noel", "noël")
 private val CHRISTMAS_TITLE_REGEX = wordsRegex("christmas", "christmastime", "xmas", "x-mas")
@@ -60,13 +56,4 @@ fun isChristmasMusic(file: MediaFileInfo): Boolean {
     if (file.album?.let(CHRISTMAS_ALBUM_REGEX::containsMatchIn) == true) return true
     if (CHRISTMAS_TITLE_REGEX.containsMatchIn(file.cleanTitle)) return true
     return CHRISTMAS_TITLE_REGEX.containsMatchIn(folderPathOf(file.uriString))
-}
-
-/** The folders in a file or document URI, decoded; empty when there are none to read. */
-private fun folderPathOf(uriString: String): String {
-    val decoded = runCatching {
-        URLDecoder.decode(uriString.replace("+", "%2B"), "UTF-8")
-    }.getOrDefault(uriString)
-    val lastSlash = decoded.lastIndexOf('/')
-    return if (lastSlash > 0) decoded.substring(0, lastSlash) else ""
 }

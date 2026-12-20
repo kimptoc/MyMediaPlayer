@@ -168,8 +168,12 @@ class MyMusicService : MediaBrowserServiceCompat() {
         @VisibleForTesting
         internal const val SMART_PLAYLIST_CHRISTMAS = "christmas"
         private const val KEY_CHRISTMAS_VISIBILITY = "christmas_visibility"
-        // The smart playlists that leave out hidden Christmas songs: all but Christmas itself.
-        private val SMART_PLAYLISTS_HIDING_CHRISTMAS = listOf(
+        @VisibleForTesting
+        internal const val SMART_PLAYLIST_WORSHIP = "worship"
+        private const val KEY_WORSHIP_VISIBILITY = "worship_visibility"
+        // The smart playlists that leave out hidden songs: all but Christmas and Worship, which
+        // each hold every song of their kind.
+        private val SMART_PLAYLISTS_LEAVING_OUT_HIDDEN = listOf(
             SMART_PLAYLIST_FAVORITES,
             SMART_PLAYLIST_FLAGGED,
             SMART_PLAYLIST_RECENTLY_ADDED,
@@ -193,6 +197,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
         private const val ACTION_SET_DEBUG_CLOUD = "SET_DEBUG_CLOUD"
         private const val ACTION_SET_CHRISTMAS_VISIBILITY = "SET_CHRISTMAS_VISIBILITY"
         private const val EXTRA_CHRISTMAS_VISIBILITY = "christmas_visibility"
+        private const val ACTION_SET_WORSHIP_VISIBILITY = "SET_WORSHIP_VISIBILITY"
+        private const val EXTRA_WORSHIP_VISIBILITY = "worship_visibility"
         const val ACTION_BT_AUTOPLAY = "BT_AUTOPLAY"
 
         private var prefsInstance: android.content.SharedPreferences? = null
@@ -320,6 +326,15 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 "(?:\\s+(?:music|songs?|playlist|tunes|carols|hits|favou?rites))*" +
                 "(?:\\s+(?:on\\s+)?shuffled?)?$"
         )
+        // A request for hymns or worship music in general (#548): "play hymns", "play some
+        // worship songs", "church music". "play Amazing Grace" stays a song search.
+        private val WORSHIP_QUERY_REGEX = Regex(
+            "^(?:(?:all|my|some|the|of)\\s+)*(?:favou?rite\\s+)?" +
+                "(?:hymns?|worship|praise(?:\\s+(?:and|&)\\s+worship)?|church|gospel|christian)" +
+                // More words may follow, so "christian hymns" and "hymns and worship songs" count.
+                "(?:\\s+(?:(?:and|&)\\s+)?(?:music|songs?|hymns?|worship|playlist|tunes|hits|favou?rites))*" +
+                "(?:\\s+(?:on\\s+)?shuffled?)?$"
+        )
         private val secureRandom = SecureRandom()
     }
 
@@ -433,6 +448,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
     private var debugCloudAnnouncementsEnabled: Boolean = false
     @VisibleForTesting
     internal var christmasVisibility: ChristmasVisibility = ChristmasVisibility.DEFAULT
+    @VisibleForTesting
+    internal var worshipVisibility: WorshipVisibility = WorshipVisibility.DEFAULT
     // Today's date, swapped out by tests so the season can be checked on any day.
     @VisibleForTesting
     internal var today: () -> java.time.LocalDate = { java.time.LocalDate.now() }
@@ -661,6 +678,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 ACTION_SET_TRACK_VOICE_OUTRO -> handleSetTrackVoiceOutro(extras)
                 ACTION_SET_DEBUG_CLOUD -> handleSetDebugCloud(extras)
                 ACTION_SET_CHRISTMAS_VISIBILITY -> handleSetChristmasVisibility(extras)
+                ACTION_SET_WORSHIP_VISIBILITY -> handleSetWorshipVisibility(extras)
                 CUSTOM_ACTION_FLAG -> handleCustomActionFlag()
             }
         }
@@ -873,6 +891,17 @@ class MyMusicService : MediaBrowserServiceCompat() {
             applyChristmasVisibility(visibility)
         }
 
+        private fun handleSetWorshipVisibility(extras: Bundle?) {
+            val visibility = WorshipVisibility.fromStorage(
+                extras?.getString(EXTRA_WORSHIP_VISIBILITY)
+            )
+            getPrefs(this@MyMusicService)
+                .edit()
+                .putString(KEY_WORSHIP_VISIBILITY, visibility.storageValue)
+                .apply()
+            applyWorshipVisibility(visibility)
+        }
+
         private fun handleCustomActionFlag() {
             val uri = currentFileInfo?.uriString ?: currentMediaId ?: return
             val prefs = getPrefs(this@MyMusicService)
@@ -940,7 +969,10 @@ class MyMusicService : MediaBrowserServiceCompat() {
         christmasVisibility = ChristmasVisibility.fromStorage(
             getPrefs(this@MyMusicService).getString(KEY_CHRISTMAS_VISIBILITY, null)
         )
-        mediaCacheService.hideChristmas = shouldHideChristmas(christmasVisibility, today())
+        worshipVisibility = WorshipVisibility.fromStorage(
+            getPrefs(this@MyMusicService).getString(KEY_WORSHIP_VISIBILITY, null)
+        )
+        mediaCacheService.hiding = libraryHidingForToday()
         mark("prefs read (intro=$trackVoiceIntroEnabled outro=$trackVoiceOutroEnabled debug=$debugCloudAnnouncementsEnabled)")
         if (trackVoiceIntroEnabled || trackVoiceOutroEnabled) {
             ensureTextToSpeechInitialized()
@@ -1182,7 +1214,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         }
 
         lastBrowseParentId = parentId
-        refreshChristmasHiding()
+        refreshLibraryHiding()
 
         if (shouldLoadChildrenAsync(parentId, mediaCacheService.hasAlbumArtistIndexes())) {
             result.detach()
@@ -1671,7 +1703,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
             SMART_PLAYLIST_RECENTLY_ADDED to "Recently Added",
             SMART_PLAYLIST_MOST_PLAYED to "Most Played",
             SMART_PLAYLIST_NOT_HEARD_RECENTLY to "Haven't Heard In A While",
-            SMART_PLAYLIST_CHRISTMAS to CHRISTMAS_PLAYLIST_TITLE
+            SMART_PLAYLIST_CHRISTMAS to CHRISTMAS_PLAYLIST_TITLE,
+            SMART_PLAYLIST_WORSHIP to WORSHIP_PLAYLIST_TITLE
         ).map { smart ->
             PlaylistBrowseEntry(
                 mediaId = SMART_PLAYLIST_PREFIX + Uri.encode(smart.first),
@@ -1896,18 +1929,34 @@ class MyMusicService : MediaBrowserServiceCompat() {
     @VisibleForTesting
     internal fun applyChristmasVisibility(visibility: ChristmasVisibility) {
         christmasVisibility = visibility
-        refreshChristmasHiding()
+        refreshLibraryHiding()
+    }
+
+    /** Applies a new worship setting from the phone, and refreshes every list it changes. */
+    @VisibleForTesting
+    internal fun applyWorshipVisibility(visibility: WorshipVisibility) {
+        worshipVisibility = visibility
+        refreshLibraryHiding()
+    }
+
+    private fun libraryHidingForToday(): LibraryHiding {
+        val date = today()
+        return LibraryHiding(
+            christmas = shouldHideChristmas(christmasVisibility, date),
+            worship = shouldHideWorship(worshipVisibility, date)
+        )
     }
 
     /**
-     * Hides or shows Christmas songs for today's date (#546), so the season starting or ending
-     * takes effect without a restart. Returns whether that changed anything.
+     * Hides or shows Christmas and worship songs for today's date (#546, #548), so the season
+     * or Sunday starting or ending takes effect without a restart. Returns whether that
+     * changed anything.
      */
     @VisibleForTesting
-    internal fun refreshChristmasHiding(): Boolean {
-        val hide = shouldHideChristmas(christmasVisibility, today())
-        if (mediaCacheService.hideChristmas == hide) return false
-        mediaCacheService.hideChristmas = hide
+    internal fun refreshLibraryHiding(): Boolean {
+        val hiding = libraryHidingForToday()
+        if (mediaCacheService.hiding == hiding) return false
+        mediaCacheService.hiding = hiding
         notifyLibraryListsChanged()
         return true
     }
@@ -1924,7 +1973,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         notifyChildrenChanged(DECADES_ID)
         // Lists inside those, which the car may be showing: the smart playlists and the
         // list it last opened (an album, genre, letter and so on).
-        for (smartId in SMART_PLAYLISTS_HIDING_CHRISTMAS) {
+        for (smartId in SMART_PLAYLISTS_LEAVING_OUT_HIDDEN) {
             notifyChildrenChanged(SMART_PLAYLIST_PREFIX + Uri.encode(smartId))
         }
         lastBrowseParentId?.let(::notifyChildrenChanged)
@@ -3141,14 +3190,17 @@ class MyMusicService : MediaBrowserServiceCompat() {
         // The list the song was tapped in, if it's in it: a song found by search while a
         // playlist was open isn't, and is queued with the search results instead.
         val inParent = listFromParent.any { it.uriString == resolvedMediaId }
-        // A hidden Christmas song isn't in the visible songs, so it's queued with the
-        // other Christmas songs rather than played alone (#546).
-        val christmasFallback = !inParent && searchList.isEmpty() &&
-            mediaCacheService.isHiddenFromLibrary(fileInfo)
+        // A hidden Christmas or worship song isn't in the visible songs, so it's queued with
+        // the other songs of its kind rather than played alone (#546, #548).
+        val hiddenPlaylistId = if (!inParent && searchList.isEmpty()) {
+            hiddenSongPlaylistId(fileInfo)
+        } else {
+            null
+        }
         val parentList = when {
             inParent -> listFromParent
             searchList.isNotEmpty() -> searchList
-            christmasFallback -> resolveSmartPlaylistTracksById(SMART_PLAYLIST_CHRISTMAS).orEmpty()
+            hiddenPlaylistId != null -> resolveSmartPlaylistTracksById(hiddenPlaylistId).orEmpty()
             mediaCacheService.cachedMusicFiles.isNotEmpty() -> mediaCacheService.cachedMusicFiles
             else -> emptyList()
         }
@@ -3162,8 +3214,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 currentQueueIndex = -1
                 currentPlaylistName = null
             } else {
-                currentPlaylistName = if (christmasFallback) {
-                    CHRISTMAS_PLAYLIST_TITLE
+                currentPlaylistName = if (hiddenPlaylistId != null) {
+                    smartPlaylistTitleFromId(hiddenPlaylistId)
                 } else {
                     getPlaylistNameForSingleItem(parentId, searchList.isNotEmpty() && !inParent, !inParent)
                 }
@@ -3545,6 +3597,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             // First, so "play my favorite Christmas songs" plays Christmas songs, which
             // Favorites leaves out while they're hidden (#546).
             CHRISTMAS_QUERY_REGEX.containsMatchIn(needle) -> SMART_PLAYLIST_CHRISTMAS
+            WORSHIP_QUERY_REGEX.containsMatchIn(needle) -> SMART_PLAYLIST_WORSHIP
             needle.contains("favorite") -> SMART_PLAYLIST_FAVORITES
             needle.contains("recently added") || needle == "recent" || needle.contains(" recent") ->
                 SMART_PLAYLIST_RECENTLY_ADDED
@@ -3567,7 +3620,21 @@ class MyMusicService : MediaBrowserServiceCompat() {
             SMART_PLAYLIST_NOT_HEARD_RECENTLY -> "Haven't Heard In A While"
             SMART_PLAYLIST_FLAGGED -> "Flagged"
             SMART_PLAYLIST_CHRISTMAS -> CHRISTMAS_PLAYLIST_TITLE
+            SMART_PLAYLIST_WORSHIP -> WORSHIP_PLAYLIST_TITLE
             else -> smartId
+        }
+    }
+
+    /**
+     * The playlist a hidden song is queued from when it's played outside any list: Christmas
+     * if it's a hidden Christmas song, else Worship. Null when the song isn't hidden.
+     */
+    private fun hiddenSongPlaylistId(file: MediaFileInfo): String? {
+        val hiding = mediaCacheService.hiding
+        return when {
+            hiding.christmas && isChristmasMusic(file) -> SMART_PLAYLIST_CHRISTMAS
+            hiding.worship && isWorshipMusic(file) -> SMART_PLAYLIST_WORSHIP
+            else -> null
         }
     }
 
@@ -3575,6 +3642,11 @@ class MyMusicService : MediaBrowserServiceCompat() {
         if (smartId == SMART_PLAYLIST_CHRISTMAS) {
             // Every Christmas song, hidden from the other lists or not (#546).
             return mediaCacheService.christmasFiles
+                .sortedWith(compareBy({ it.album.orEmpty().lowercase() }, { it.cleanTitle.lowercase() }))
+        }
+        if (smartId == SMART_PLAYLIST_WORSHIP) {
+            // Every hymn and worship song, hidden from the other lists or not (#548).
+            return mediaCacheService.worshipFiles
                 .sortedWith(compareBy({ it.album.orEmpty().lowercase() }, { it.cleanTitle.lowercase() }))
         }
         // The queue stands in only before the library has loaded: once it has, an empty list
@@ -4188,7 +4260,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         }
         val playlistCount = mediaCacheService.discoveredPlaylists.size
         val songCount = mediaCacheService.cachedMusicFiles.size
-        // Any songs, hidden or not, so the Christmas playlist stays reachable when every song
+        // Any songs, hidden or not, so the Christmas and Worship playlists stay reachable when every song
         // is hidden. A library of only podcasts has no smart playlists to show.
         if (playlistCount > 0 || mediaCacheService.allMusicFiles.isNotEmpty()) {
             val playlistSubtitle = if (playlistCount > 0)

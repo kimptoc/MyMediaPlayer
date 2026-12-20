@@ -78,9 +78,9 @@ class MyMusicServiceChristmasTest {
         assertFalse(service.mediaCacheService.hideChristmas)
 
         service.today = { LocalDate.of(2027, 1, 7) }
-        assertTrue(service.refreshChristmasHiding())
+        assertTrue(service.refreshLibraryHiding())
         assertTrue(service.mediaCacheService.hideChristmas)
-        assertFalse(service.refreshChristmasHiding())
+        assertFalse(service.refreshLibraryHiding())
     }
 
     @Test

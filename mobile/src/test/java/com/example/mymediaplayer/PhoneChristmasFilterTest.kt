@@ -3,6 +3,7 @@ package com.example.mymediaplayer
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.example.mymediaplayer.shared.MediaCacheService
+import com.example.mymediaplayer.shared.LibraryHiding
 import com.example.mymediaplayer.shared.MediaFileInfo
 import com.example.mymediaplayer.shared.PODCAST_GENRE
 import com.example.mymediaplayer.shared.PlaylistInfo
@@ -33,15 +34,15 @@ class PhoneChristmasFilterTest {
 
     @Test
     fun libraryMusicFiles_leaveOutChristmasSongsOnlyWhileHidden() {
-        assertEquals(listOf(song, carol), libraryMusicFilesOf(files, hideChristmas = false))
-        assertEquals(listOf(song), libraryMusicFilesOf(files, hideChristmas = true))
+        assertEquals(listOf(song, carol), libraryMusicFilesOf(files, LibraryHiding.NONE))
+        assertEquals(listOf(song), libraryMusicFilesOf(files, LibraryHiding(christmas = true)))
     }
 
     @Test
     fun genreCounts_leaveOutHiddenChristmasSongsButKeepPodcasts() {
         assertEquals(
             mapOf(bucketGenre("Rock") to 1, PODCAST_GENRE to 1),
-            buildGenreCounts(libraryFilesOf(files, hideChristmas = true))
+            buildGenreCounts(libraryFilesOf(files, LibraryHiding(christmas = true)))
         )
     }
 
@@ -55,7 +56,7 @@ class PhoneChristmasFilterTest {
             MainUiState(scan = ScanState(scannedFiles = files, lastScanLimit = 10), isPreferencesLoading = false)
         )
         viewModel.setHideChristmas(true)
-        assertTrue(viewModel.uiState.value.hideChristmas)
+        assertTrue(viewModel.uiState.value.hiding.christmas)
 
         viewModel.selectPlaylist(PlaylistInfo(uriString = MainViewModel.SMART_RECENTLY_ADDED, displayName = "r.m3u"))
         assertEquals(listOf(song), viewModel.uiState.value.playlist.playlistSongs)
