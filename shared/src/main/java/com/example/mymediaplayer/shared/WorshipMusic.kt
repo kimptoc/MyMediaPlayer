@@ -33,12 +33,12 @@ fun shouldHideWorship(visibility: WorshipVisibility, date: LocalDate = LocalDate
 
 // Genre tags: "Christian Rock", "Southern Gospel", "Praise & Worship", "Hymns", "CCM" and so on.
 private val WORSHIP_GENRE_REGEX = wordsRegex(
-    "hymns?", "hymnal", "worship", "gospel", "christian", "ccm", "praise", "church", "sacred", "religious"
+    "hymns?", "hymnals?", "worship", "gospel", "christian", "ccm", "praise", "church", "sacred", "religious"
 )
 
 // Albums: "Hymns Ancient & Modern", "Worship Anthems". Not "gospel", which turns up in the
 // names of albums that aren't worship music.
-private val WORSHIP_ALBUM_REGEX = wordsRegex("hymns?", "hymnal", "worship")
+private val WORSHIP_ALBUM_REGEX = wordsRegex("hymns?", "hymnals?", "worship")
 
 // Folders: "Hymns", "Worship", "Church Music". Not "church" alone, which could be a folder
 // for the band The Church.

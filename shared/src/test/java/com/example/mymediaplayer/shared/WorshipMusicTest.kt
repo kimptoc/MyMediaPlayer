@@ -49,6 +49,8 @@ class WorshipMusicTest {
         assertTrue(isWorshipMusic(song(album = "Hymns Ancient & Modern")))
         assertTrue(isWorshipMusic(song(album = "Worship Anthems")))
         assertTrue(isWorshipMusic(song(album = "The Methodist Hymnal")))
+        assertTrue(isWorshipMusic(song(album = "Great Hymnals")))
+        assertTrue(isWorshipMusic(song(genre = "Hymnals")))
         // "Gospel" in an album name alone isn't enough.
         assertFalse(isWorshipMusic(song(album = "The Gospel According to Rock")))
     }

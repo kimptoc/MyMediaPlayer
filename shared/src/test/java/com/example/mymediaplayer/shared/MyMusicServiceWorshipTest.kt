@@ -111,7 +111,8 @@ class MyMusicServiceWorshipTest {
         val service = service(monday)
         for (q in listOf(
             "hymns", "hymn", "worship music", "some worship songs", "church music", "gospel music",
-            "christian songs", "praise and worship", "my favorite hymns", "hymns on shuffle"
+            "christian songs", "praise and worship", "my favorite hymns", "hymns on shuffle",
+            "christian hymns", "gospel hymns", "hymns and worship songs"
         )) {
             assertEquals(q, MyMusicService.SMART_PLAYLIST_WORSHIP, service.smartPlaylistIdFromQuery(q))
         }

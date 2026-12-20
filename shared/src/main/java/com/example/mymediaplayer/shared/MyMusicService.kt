@@ -331,7 +331,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
         private val WORSHIP_QUERY_REGEX = Regex(
             "^(?:(?:all|my|some|the|of)\\s+)*(?:favou?rite\\s+)?" +
                 "(?:hymns?|worship|praise(?:\\s+(?:and|&)\\s+worship)?|church|gospel|christian)" +
-                "(?:\\s+(?:music|songs?|playlist|tunes|hits|favou?rites))*" +
+                // More words may follow, so "christian hymns" and "hymns and worship songs" count.
+                "(?:\\s+(?:(?:and|&)\\s+)?(?:music|songs?|hymns?|worship|playlist|tunes|hits|favou?rites))*" +
                 "(?:\\s+(?:on\\s+)?shuffled?)?$"
         )
         private val secureRandom = SecureRandom()
