@@ -35,6 +35,8 @@ import android.support.v4.media.session.MediaControllerCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import com.example.mymediaplayer.shared.ApiKeyStore
+import com.example.mymediaplayer.shared.ChristmasVisibility
+import com.example.mymediaplayer.shared.shouldHideChristmas
 import com.example.mymediaplayer.shared.MediaCacheService
 import com.example.mymediaplayer.shared.MyMusicService
 import com.example.mymediaplayer.shared.PlaylistInfo
@@ -87,6 +89,9 @@ class MainActivity : ComponentActivity() {
         private const val ACTION_SET_TRACK_VOICE_INTRO = "SET_TRACK_VOICE_INTRO"
         private const val ACTION_SET_TRACK_VOICE_OUTRO = "SET_TRACK_VOICE_OUTRO"
         private const val ACTION_SET_DEBUG_CLOUD = "SET_DEBUG_CLOUD"
+        private const val ACTION_SET_CHRISTMAS_VISIBILITY = "SET_CHRISTMAS_VISIBILITY"
+        private const val EXTRA_CHRISTMAS_VISIBILITY = "christmas_visibility"
+        private const val KEY_CHRISTMAS_VISIBILITY = "christmas_visibility"
         private const val EXTRA_URIS = "uris"
         private const val EXTRA_NAMES = "names"
         private const val EXTRA_SIZES = "sizes"
@@ -134,6 +139,7 @@ class MainActivity : ComponentActivity() {
     private val showPlaylistSaveFolderPrompt = mutableStateOf(false)
     private val trackVoiceIntroEnabled = mutableStateOf(false)
     private val trackVoiceOutroEnabled = mutableStateOf(false)
+    private val christmasVisibility = mutableStateOf(ChristmasVisibility.DEFAULT)
     private val cloudAnnouncementKiloKey = mutableStateOf("")
     private val cloudAnnouncementTtsKey = mutableStateOf("")
     private val cloudAnnouncementGeminiKey = mutableStateOf("")
@@ -197,6 +203,7 @@ class MainActivity : ComponentActivity() {
             viewModel.updateRepeatMode(lastRepeatMode)
             sendTrackVoiceIntroSettingToService()
             sendTrackVoiceOutroSettingToService()
+            sendChristmasVisibilityToService()
             dispatchPendingVoiceSearchIfNeeded()
 
             // Clear dedup state and re-send data to the (possibly recreated)
@@ -320,6 +327,8 @@ class MainActivity : ComponentActivity() {
             trackVoiceOutroEnabled = trackVoiceOutroEnabled.value,
             onToggleTrackVoiceIntro = { toggleTrackVoiceIntro() },
             onToggleTrackVoiceOutro = { toggleTrackVoiceOutro() },
+            christmasVisibility = christmasVisibility.value,
+            onSetChristmasVisibility = ::setChristmasVisibility,
             cloudAnnouncementKiloKey = cloudAnnouncementKiloKey.value,
             cloudAnnouncementTtsKey = cloudAnnouncementTtsKey.value,
             cloudAnnouncementGeminiKey = cloudAnnouncementGeminiKey.value,
@@ -570,6 +579,10 @@ class MainActivity : ComponentActivity() {
             .getBoolean(KEY_TRACK_VOICE_OUTRO_ENABLED, false)
         debugCloudAnnouncements.value = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
             .getBoolean(KEY_DEBUG_CLOUD_ANNOUNCEMENTS, false)
+        christmasVisibility.value = ChristmasVisibility.fromStorage(
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(KEY_CHRISTMAS_VISIBILITY, null)
+        )
+        applyChristmasVisibilityToLibrary()
         val encryptedPrefs = com.example.mymediaplayer.shared.ApiKeyStore.getPrefs(this)
         cloudAnnouncementKiloKey.value = encryptedPrefs
             ?.getString(com.example.mymediaplayer.shared.ApiKeyStore.KEY_KILO, "") ?: ""
@@ -613,6 +626,12 @@ class MainActivity : ComponentActivity() {
             putInt(KEY_NOTIF_PROMPT_STATE, NOTIF_PROMPT_REQUESTED)
         }
         requestPostNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The season may have started or ended since the app was last opened.
+        applyChristmasVisibilityToLibrary()
     }
 
     override fun onDestroy() {
@@ -878,6 +897,29 @@ class MainActivity : ComponentActivity() {
             putBoolean(EXTRA_TRACK_VOICE_OUTRO_ENABLED, trackVoiceOutroEnabled.value)
         }
         controller.transportControls.sendCustomAction(ACTION_SET_TRACK_VOICE_OUTRO, bundle)
+    }
+
+    private fun sendChristmasVisibilityToService() {
+        val controller = mediaController ?: return
+        val bundle = Bundle().apply {
+            putString(EXTRA_CHRISTMAS_VISIBILITY, christmasVisibility.value.storageValue)
+        }
+        controller.transportControls.sendCustomAction(ACTION_SET_CHRISTMAS_VISIBILITY, bundle)
+    }
+
+    /** Hides or shows Christmas songs in the phone's lists for today's date (#546). */
+    private fun applyChristmasVisibilityToLibrary() {
+        viewModel.setHideChristmas(shouldHideChristmas(christmasVisibility.value))
+    }
+
+    private fun setChristmasVisibility(visibility: ChristmasVisibility) {
+        if (christmasVisibility.value == visibility) return
+        christmasVisibility.value = visibility
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit {
+            putString(KEY_CHRISTMAS_VISIBILITY, visibility.storageValue)
+        }
+        applyChristmasVisibilityToLibrary()
+        sendChristmasVisibilityToService()
     }
 
     private fun sendDebugCloudSettingToService(enabled: Boolean) {

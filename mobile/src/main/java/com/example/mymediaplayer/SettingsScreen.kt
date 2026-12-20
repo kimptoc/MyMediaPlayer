@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.mymediaplayer.shared.ChristmasVisibility
 import com.example.mymediaplayer.shared.TtsBackend
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -43,6 +44,8 @@ fun SettingsScreen(
     trackVoiceOutroEnabled: Boolean,
     onToggleTrackVoiceIntro: () -> Unit,
     onToggleTrackVoiceOutro: () -> Unit,
+    christmasVisibility: ChristmasVisibility,
+    onSetChristmasVisibility: (ChristmasVisibility) -> Unit,
     cloudAnnouncementKiloKey: String,
     cloudAnnouncementTtsKey: String,
     cloudAnnouncementGeminiKey: String,
@@ -77,6 +80,8 @@ fun SettingsScreen(
             onToggleTrackVoiceIntro = onToggleTrackVoiceIntro,
             onToggleTrackVoiceOutro = onToggleTrackVoiceOutro,
             onShowCloudAnnouncementSettingsDialog = { setShowCloudAnnouncementSettingsDialog(true) },
+            christmasVisibility = christmasVisibility,
+            onSetChristmasVisibility = onSetChristmasVisibility,
             bluetoothAutoPlayEnabled = bluetoothAutoPlayEnabled,
             onToggleBluetoothAutoPlay = onToggleBluetoothAutoPlay,
             onAddCurrentBluetoothDevice = onAddCurrentBluetoothDevice,
@@ -151,6 +156,52 @@ private fun VoiceAnnouncementsSection(
         label = "AI Announcement Settings",
         onClick = onShowCloudAnnouncementSettingsDialog
     )
+}
+
+@Composable
+private fun LibrarySection(
+    christmasVisibility: ChristmasVisibility,
+    onSetChristmasVisibility: (ChristmasVisibility) -> Unit
+) {
+    Text(
+        text = "Library",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(bottom = 8.dp)
+    )
+
+    Text(
+        text = "Christmas songs in the main lists",
+        style = MaterialTheme.typography.bodyLarge
+    )
+    Text(
+        text = "Hidden songs stay in the Christmas playlist and in search.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    ChristmasVisibility.entries.forEach { option ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectable(
+                    selected = christmasVisibility == option,
+                    onClick = { onSetChristmasVisibility(option) },
+                    role = Role.RadioButton
+                )
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RadioButton(
+                selected = christmasVisibility == option,
+                onClick = null
+            )
+            Text(
+                text = option.displayName,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(start = 8.dp)
+            )
+        }
+    }
 }
 
 @Composable
@@ -478,6 +529,8 @@ private fun SettingsScreenContent(
     onToggleTrackVoiceIntro: () -> Unit,
     onToggleTrackVoiceOutro: () -> Unit,
     onShowCloudAnnouncementSettingsDialog: () -> Unit,
+    christmasVisibility: ChristmasVisibility,
+    onSetChristmasVisibility: (ChristmasVisibility) -> Unit,
     bluetoothAutoPlayEnabled: Boolean,
     onToggleBluetoothAutoPlay: () -> Unit,
     onAddCurrentBluetoothDevice: () -> Unit,
@@ -499,6 +552,13 @@ private fun SettingsScreenContent(
             onToggleTrackVoiceIntro = onToggleTrackVoiceIntro,
             onToggleTrackVoiceOutro = onToggleTrackVoiceOutro,
             onShowCloudAnnouncementSettingsDialog = onShowCloudAnnouncementSettingsDialog
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        LibrarySection(
+            christmasVisibility = christmasVisibility,
+            onSetChristmasVisibility = onSetChristmasVisibility
         )
 
         Spacer(modifier = Modifier.height(16.dp))
