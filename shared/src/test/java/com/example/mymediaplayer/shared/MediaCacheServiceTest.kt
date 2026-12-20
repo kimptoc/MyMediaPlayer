@@ -386,6 +386,29 @@ class MediaCacheServiceTest {
     }
 
     @Test
+    fun decades_leaveOutClassicalTracks_butGenresKeepThem() {
+        val service = MediaCacheService()
+        service.addFile(
+            MediaFileInfo(uriString = "pop", displayName = "pop", sizeBytes = 1L, genre = "Pop", year = 2008)
+        )
+        service.addFile(
+            MediaFileInfo(uriString = "bach", displayName = "bach", sizeBytes = 1L, genre = "Baroque", year = 2008)
+        )
+        service.addFile(
+            MediaFileInfo(uriString = "opera", displayName = "opera", sizeBytes = 1L, genre = "Opera", year = 1965)
+        )
+        service.buildAlbumArtistIndexesFromCache()
+
+        assertEquals(listOf("2000s"), service.decades())
+        assertEquals(listOf("pop"), service.songsForDecade("2000s").map { it.uriString })
+        assertTrue(service.songsForDecade("1960s").isEmpty())
+        assertEquals(
+            setOf("bach", "opera"),
+            service.songsForGenre(CLASSICAL_GENRE).map { it.uriString }.toSet()
+        )
+    }
+
+    @Test
     fun songsForDecade_returnsCorrectSongs() {
         val service = MediaCacheService()
 

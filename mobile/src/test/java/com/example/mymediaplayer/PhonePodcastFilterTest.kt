@@ -65,6 +65,14 @@ class PhonePodcastFilterTest {
     }
 
     @Test
+    fun songsTabDecade_leavesOutClassicalFromThatDecade() {
+        val classical80s = song.copy(uriString = "content://test/bach", genre = "Classical", year = 1984)
+        val music = musicFilesOf(files + classical80s)
+        assertEquals(listOf(song), filterSongsByDecade(music, decadeLabelForYear(1985)))
+        assertEquals(music, filterSongsByDecade(music, null))
+    }
+
+    @Test
     fun genreCounts_putPodcastsAndRecordingsInTheirOwnGenres() {
         assertEquals(
             mapOf(bucketGenre("Rock") to 1, PODCAST_GENRE to 1, RECORDINGS_GENRE to 1),
