@@ -30,7 +30,7 @@ class WorshipMusicTest {
     @Test
     fun genreTagMarksWorshipMusic() {
         for (genre in listOf(
-            "Hymns", "Hymn", "Worship", "Praise & Worship", "Gospel", "Southern Gospel",
+            "Hymns", "Hymn", "Hymnals", "Worship", "Praise & Worship", "Gospel", "Southern Gospel",
             "Christian", "Contemporary Christian", "Christian Rock", "CCM", "Church", "Sacred", "Religious"
         )) {
             assertTrue(genre, isWorshipMusic(song(genre = genre)))
@@ -50,7 +50,6 @@ class WorshipMusicTest {
         assertTrue(isWorshipMusic(song(album = "Worship Anthems")))
         assertTrue(isWorshipMusic(song(album = "The Methodist Hymnal")))
         assertTrue(isWorshipMusic(song(album = "Great Hymnals")))
-        assertTrue(isWorshipMusic(song(genre = "Hymnals")))
         // "Gospel" in an album name alone isn't enough.
         assertFalse(isWorshipMusic(song(album = "The Gospel According to Rock")))
     }
