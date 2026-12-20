@@ -66,6 +66,44 @@ class ChristmasMusicTest {
     }
 
     @Test
+    fun holidayAndCarolAlbumsMarkChristmasMusic() {
+        // #551: Christmas albums are often tagged with their musical genre.
+        assertTrue(isChristmasMusic(song(album = "Wishes: A Holiday Album", genre = "Smooth Jazz")))
+        assertTrue(isChristmasMusic(song(album = "Carols By Candlelight", genre = "Miscellaneous")))
+        assertTrue(isChristmasMusic(song(album = "The Greatest Holiday Classics", genre = "Jazz")))
+    }
+
+    @Test
+    fun wellKnownChristmasSongTitlesMarkChristmasMusic() {
+        // #551: well-known songs on ordinary albums.
+        assertTrue(isChristmasMusic(song(title = "Silent Night", album = "Greatest Hits")))
+        assertTrue(isChristmasMusic(song(title = "The First Noel", album = "Greatest Hits")))
+        assertTrue(isChristmasMusic(song(title = "Cantique De Noël", album = "Arias")))
+        assertTrue(isChristmasMusic(song(title = "Let It Snow! Let It Snow!", album = "Songbook")))
+        assertTrue(isChristmasMusic(song(title = "Mary's Boy Child", album = "The Best Of")))
+        assertTrue(isChristmasMusic(song(title = "Mary’s Boy Child", album = "The Best Of")))
+        assertTrue(isChristmasMusic(song(title = "Baby, It's Cold Outside", album = "Songbook")))
+        assertTrue(isChristmasMusic(song(title = "O Come All Ye Faithful", album = "Hymns")))
+        assertTrue(isChristmasMusic(song(title = "Hark! The Herald Angels Sing", album = "Hymns")))
+        assertTrue(isChristmasMusic(song(title = "Dance of the Sugar Plum Fairy (The Nutcracker)")))
+    }
+
+    @Test
+    fun similarTitlesAreNotChristmasMusic() {
+        assertFalse(isChristmasMusic(song(title = "Boogie Wonderland", album = "I Am", genre = "Disco")))
+        assertFalse(isChristmasMusic(song(title = "Santa Fe", album = "Bon Jovi", genre = "Rock")))
+        assertFalse(isChristmasMusic(song(title = "Holiday", album = "Greatest Hits", genre = "Pop")))
+        assertFalse(isChristmasMusic(song(title = "Caroline", album = "Greatest Hits", genre = "Pop")))
+    }
+
+    @Test
+    fun noelFolderIsNotChristmasMusic() {
+        val uri = "content://com.android.externalstorage.documents/tree/primary%3AMusic/document/" +
+            "primary%3AMusic%2FNoel%20Richards%2Fsong.mp3"
+        assertFalse(isChristmasMusic(song(uri = uri)))
+    }
+
+    @Test
     fun podcastsAreNeverChristmasMusic() {
         assertFalse(isChristmasMusic(song(title = "Christmas Special", isPodcast = true)))
     }

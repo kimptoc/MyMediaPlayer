@@ -35,16 +35,38 @@ fun shouldHideChristmas(visibility: ChristmasVisibility, date: LocalDate = Local
         ChristmasVisibility.HIDE_OUT_OF_SEASON -> !isChristmasSeason(date)
     }
 
-// Whole words only, so an album called "Noelle" doesn't count. "Holiday" counts only as a genre,
-// not in a title.
+// Whole words only, so an album called "Noelle" doesn't count. "Holiday" and "carol" count in a
+// genre or album, not in a title: Madonna's "Holiday" isn't a Christmas song (#551).
 private val CHRISTMAS_GENRE_REGEX = wordsRegex("christmas", "christmastime", "xmas", "x-mas", "holiday", "holidays", "noel", "noël")
-private val CHRISTMAS_ALBUM_REGEX = wordsRegex("christmas", "christmastime", "xmas", "x-mas", "noel", "noël")
-private val CHRISTMAS_TITLE_REGEX = wordsRegex("christmas", "christmastime", "xmas", "x-mas")
+private val CHRISTMAS_ALBUM_REGEX = wordsRegex(
+    "christmas", "christmastime", "xmas", "x-mas", "noel", "noël", "holiday", "holidays", "carol", "carols"
+)
+private val CHRISTMAS_TITLE_REGEX = wordsRegex("christmas", "christmastime", "xmas", "x-mas", "noel", "noël")
+
+// Folder names: only the Christmas/Xmas words, so a folder called "Noel Richards" doesn't count.
+private val CHRISTMAS_FOLDER_REGEX = wordsRegex("christmas", "christmastime", "xmas", "x-mas")
+
+// Well-known Christmas song titles, matched as whole phrases so that "Boogie Wonderland" and
+// "Santa Fe" don't count (#551). Spaces match any run of whitespace; apostrophes may be straight
+// or curly.
+private val CHRISTMAS_SONG_TITLE_REGEX = wordsRegex(
+    *listOf(
+        "silent night", "jingle bells?", "let it snow", "santa claus", "santa baby", "rudolph", "reindeer",
+        "frosty the snowman", "little drummer boy", "winter wonderland", "sleigh ride", "silver bells",
+        "mary'?s boy child", "away in a manger", "oh? little town of bethlehem", "o holy night",
+        "oh? come,? all ye faithful", "adeste fideles?", "o come,? o come,? emmanuel", "hark!? the herald",
+        "joy to the world", "god rest ye", "good king wenceslas", "we three kings", "carol of the bells",
+        "deck the halls?", "do you hear what i hear", "what child is this", "the holly and the ivy",
+        "in the bleak midwinter", "ding dong merrily", "once in royal david'?s city", "while shepherds watched",
+        "it came upon a midnight clear", "angels from the realms of glory", "coventry carol", "twelve days of",
+        "baby,? it'?s cold outside", "mistletoe", "chestnuts roasting", "nutcracker"
+    ).map { it.replace(" ", "\\s+").replace("'?", "['’]?") }.toTypedArray()
+)
 
 /**
- * Whether [file] is a Christmas song: its genre tag says Christmas or Holiday, its album or
- * title says Christmas or Xmas, or it sits in a folder named that way. Podcasts and
- * recordings never count.
+ * Whether [file] is a Christmas song: its genre tag says Christmas or Holiday, its album says
+ * Christmas, Holiday or Carols, its title says Christmas or Noel or is a well-known Christmas
+ * song, or it sits in a folder named Christmas or Xmas. Podcasts and recordings never count.
  *
  * Only the first genre in a multi-genre tag is kept by the scan, so "Pop; Christmas" is read
  * as Pop. Folders are seen only in a folder scan: a whole-device scan's MediaStore URIs carry
@@ -55,5 +77,6 @@ fun isChristmasMusic(file: MediaFileInfo): Boolean {
     if (file.genre?.let(CHRISTMAS_GENRE_REGEX::containsMatchIn) == true) return true
     if (file.album?.let(CHRISTMAS_ALBUM_REGEX::containsMatchIn) == true) return true
     if (CHRISTMAS_TITLE_REGEX.containsMatchIn(file.cleanTitle)) return true
-    return CHRISTMAS_TITLE_REGEX.containsMatchIn(folderPathOf(file.uriString))
+    if (CHRISTMAS_SONG_TITLE_REGEX.containsMatchIn(file.cleanTitle)) return true
+    return CHRISTMAS_FOLDER_REGEX.containsMatchIn(folderPathOf(file.uriString))
 }
