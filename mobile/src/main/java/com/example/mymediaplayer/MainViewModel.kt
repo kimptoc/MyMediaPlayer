@@ -1443,12 +1443,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val sourceKey = treeUri?.toString() ?: "whole_device:${current.scan.scannedFiles.size}"
         if (metadataKey == sourceKey && mediaCacheService.hasAlbumArtistIndexes()) return
         val epoch = metadataEpoch
+        // Marked before launching, so a Christmas-setting change made before the load
+        // starts sees it and starts a replacement.
+        _uiState.update { it.copy(library = it.library.copy(isMetadataLoading = true)) }
 
         viewModelScope.launch(Dispatchers.IO) {
-            val cur = _uiState.value
-            _uiState.value = cur.copy(
-                library = cur.library.copy(isMetadataLoading = true)
-            )
             mediaCacheService.buildAlbumArtistIndexesFromCache()
             val artists = mediaCacheService.artists()
             val genres = mediaCacheService.genres()
