@@ -438,6 +438,59 @@ class MyMusicServiceTest {
         )
     }
 
+    /** Opens every list reachable from the home screen, plus a search, so no list can go back to coloured tiles. */
+    @Test
+    fun everyBrowseList_usesTheSymbolOnlyCarIcons() {
+        val service = Robolectric.buildService(MyMusicService::class.java).get()
+        // Enough Rock songs to be split into letters, and a few Jazz ones that are listed directly.
+        repeat(600) { n ->
+            val isJazz = n < 5
+            service.mediaCacheService.addFile(
+                MediaFileInfo(
+                    uriString = "content://test/song$n",
+                    displayName = "Song $n.mp3",
+                    sizeBytes = 1L,
+                    title = "${'A' + n % 26} Song $n",
+                    artist = "${'A' + n % 3} Artist",
+                    album = "${'A' + n % 3} Album",
+                    genre = if (isJazz) "Jazz" else "Rock",
+                    year = if (isJazz) 1987 else 1994
+                )
+            )
+        }
+        val carIcons = setOf(
+            R.drawable.ic_car_playlists,
+            R.drawable.ic_car_genres,
+            R.drawable.ic_car_decades,
+            R.drawable.ic_car_albums,
+            R.drawable.ic_car_artists,
+            R.drawable.ic_car_song
+        )
+
+        val opened = mutableSetOf<String>()
+        val songsSeenIn = mutableSetOf<String>()
+        val toOpen = ArrayDeque(listOf(MyMusicService.HOME_ID, "search_query:Song"))
+        while (toOpen.isNotEmpty()) {
+            val parentId = toOpen.removeFirst()
+            if (!opened.add(parentId)) continue
+            service.buildMediaItems(parentId).forEach { item ->
+                item.description.iconUri?.let { icon ->
+                    assertTrue("$parentId > ${item.mediaId}", icon.lastPathSegment!!.toInt() in carIcons)
+                    if (item.isPlayable) songsSeenIn += parentId.substringBefore(':')
+                }
+                if (item.isBrowsable) toOpen += item.mediaId!!
+            }
+        }
+        // Guards against passing because the lists were empty.
+        assertEquals(
+            setOf(
+                "search_query", "smart_playlist", "album", "artist", "genre", "decade",
+                "genre_song_letter", "decade_song_letter", "song_letter"
+            ),
+            songsSeenIn
+        )
+    }
+
     @Test
     fun buildHomeItems_showsPlaylistsTileWhenOnlySmartPlaylistsAvailable() {
         val service = Robolectric.buildService(MyMusicService::class.java).get()
