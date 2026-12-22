@@ -1,13 +1,16 @@
 package com.example.mymediaplayer
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,10 +19,12 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -138,29 +144,24 @@ private fun VoiceAnnouncementsSection(
     onToggleTrackVoiceOutro: () -> Unit,
     onShowCloudAnnouncementSettingsDialog: () -> Unit
 ) {
-    Text(
-        text = "Voice Announcements",
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(bottom = 8.dp, top = 8.dp)
-    )
+    SettingsSection(title = "Voice Announcements") {
+        SettingsToggleRow(
+            label = "Track Voice Intro",
+            checked = trackVoiceIntroEnabled,
+            onCheckedChange = { onToggleTrackVoiceIntro() }
+        )
 
-    SettingsToggleRow(
-        label = "Track Voice Intro",
-        checked = trackVoiceIntroEnabled,
-        onCheckedChange = { onToggleTrackVoiceIntro() }
-    )
+        SettingsToggleRow(
+            label = "Track Voice Outro",
+            checked = trackVoiceOutroEnabled,
+            onCheckedChange = { onToggleTrackVoiceOutro() }
+        )
 
-    SettingsToggleRow(
-        label = "Track Voice Outro",
-        checked = trackVoiceOutroEnabled,
-        onCheckedChange = { onToggleTrackVoiceOutro() }
-    )
-
-    SettingsClickRow(
-        label = "AI Announcement Settings",
-        onClick = onShowCloudAnnouncementSettingsDialog
-    )
+        SettingsClickRow(
+            label = "AI Announcement Settings",
+            onClick = onShowCloudAnnouncementSettingsDialog
+        )
+    }
 }
 
 @Composable
@@ -170,32 +171,27 @@ private fun LibrarySection(
     worshipVisibility: WorshipVisibility,
     onSetWorshipVisibility: (WorshipVisibility) -> Unit
 ) {
-    Text(
-        text = "Library",
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(bottom = 8.dp)
-    )
+    SettingsSection(title = "Library") {
+        HiddenSongsChoice(
+            title = "Christmas songs in the main lists",
+            hint = "Hidden songs stay in the Christmas playlist and in search.",
+            options = ChristmasVisibility.entries,
+            selected = christmasVisibility,
+            label = { it.displayName },
+            onSelect = onSetChristmasVisibility
+        )
 
-    HiddenSongsChoice(
-        title = "Christmas songs in the main lists",
-        hint = "Hidden songs stay in the Christmas playlist and in search.",
-        options = ChristmasVisibility.entries,
-        selected = christmasVisibility,
-        label = { it.displayName },
-        onSelect = onSetChristmasVisibility
-    )
+        Spacer(modifier = Modifier.height(12.dp))
 
-    Spacer(modifier = Modifier.height(12.dp))
-
-    HiddenSongsChoice(
-        title = "Hymns and worship songs in the main lists",
-        hint = "Hidden songs stay in the Worship playlist and in search.",
-        options = WorshipVisibility.entries,
-        selected = worshipVisibility,
-        label = { it.displayName },
-        onSelect = onSetWorshipVisibility
-    )
+        HiddenSongsChoice(
+            title = "Hymns and worship songs in the main lists",
+            hint = "Hidden songs stay in the Worship playlist and in search.",
+            options = WorshipVisibility.entries,
+            selected = worshipVisibility,
+            label = { it.displayName },
+            onSelect = onSetWorshipVisibility
+        )
+    }
 }
 
 /** A titled radio group choosing when a kind of song is hidden (#546, #548). */
@@ -210,12 +206,14 @@ private fun <T> HiddenSongsChoice(
 ) {
     Text(
         text = title,
-        style = MaterialTheme.typography.bodyLarge
+        style = MaterialTheme.typography.bodyLarge,
+        modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)
     )
     Text(
         text = hint,
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp)
     )
     options.forEach { option ->
         Row(
@@ -226,7 +224,8 @@ private fun <T> HiddenSongsChoice(
                     onClick = { onSelect(option) },
                     role = Role.RadioButton
                 )
-                .padding(vertical = 4.dp),
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RadioButton(
@@ -250,50 +249,58 @@ private fun BluetoothSection(
     onShowManageTrustedBluetoothDialog: () -> Unit,
     onShowBluetoothDiagnosticsDialog: () -> Unit
 ) {
-    Text(
-        text = "Bluetooth",
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(bottom = 8.dp)
-    )
+    SettingsSection(title = "Bluetooth") {
+        SettingsToggleRow(
+            label = "Bluetooth Auto-Play",
+            checked = bluetoothAutoPlayEnabled,
+            onCheckedChange = { onToggleBluetoothAutoPlay() }
+        )
 
-    SettingsToggleRow(
-        label = "Bluetooth Auto-Play",
-        checked = bluetoothAutoPlayEnabled,
-        onCheckedChange = { onToggleBluetoothAutoPlay() }
-    )
+        SettingsClickRow(
+            label = "Trust Connected Bluetooth",
+            onClick = onAddCurrentBluetoothDevice
+        )
 
-    SettingsClickRow(
-        label = "Trust Connected Bluetooth",
-        onClick = onAddCurrentBluetoothDevice
-    )
+        SettingsClickRow(
+            label = "Manage Trusted Bluetooth",
+            onClick = onShowManageTrustedBluetoothDialog
+        )
 
-    SettingsClickRow(
-        label = "Manage Trusted Bluetooth",
-        onClick = onShowManageTrustedBluetoothDialog
-    )
-
-    SettingsClickRow(
-        label = "Bluetooth Diagnostics",
-        onClick = onShowBluetoothDiagnosticsDialog
-    )
+        SettingsClickRow(
+            label = "Bluetooth Diagnostics",
+            onClick = onShowBluetoothDiagnosticsDialog
+        )
+    }
 }
 
 @Composable
 private fun StorageSection(
     onChoosePlaylistSaveFolder: () -> Unit
 ) {
-    Text(
-        text = "Storage",
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(bottom = 8.dp)
-    )
+    SettingsSection(title = "Storage") {
+        SettingsClickRow(
+            label = "Select Playlist Save Folder",
+            onClick = onChoosePlaylistSaveFolder
+        )
+    }
+}
 
-    SettingsClickRow(
-        label = "Select Playlist Save Folder",
-        onClick = onChoosePlaylistSaveFolder
+/** A titled group of settings on one rounded card. */
+@Composable
+private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp)
     )
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(vertical = 8.dp), content = content)
+    }
 }
 
 @Composable
@@ -305,7 +312,8 @@ private fun SettingsToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -326,14 +334,17 @@ private fun SettingsClickRow(
     label: String,
     onClick: () -> Unit
 ) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.fillMaxWidth()
+            style = MaterialTheme.typography.bodyLarge
         )
     }
 }
@@ -377,7 +388,8 @@ internal fun CloudAnnouncementSettingsDialog(
                                 selected = backendInput == option.storageValue,
                                 onClick = { setBackendInput(option.storageValue) },
                                 role = Role.RadioButton
-                            ),
+                            )
+                            .heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(
@@ -386,7 +398,8 @@ internal fun CloudAnnouncementSettingsDialog(
                         )
                         Text(
                             text = option.displayName,
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(start = 8.dp)
                         )
                     }
                 }
@@ -553,7 +566,7 @@ private fun SettingsTopAppBar(onBack: () -> Unit) {
         title = { Text("Settings") },
         navigationIcon = {
             IconButton(onClick = onBack) {
-                Text("\u2190", style = MaterialTheme.typography.titleLarge)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
             }
         }
     )
