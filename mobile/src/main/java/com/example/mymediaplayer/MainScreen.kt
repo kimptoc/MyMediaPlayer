@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -78,6 +79,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -2433,125 +2436,154 @@ fun ExpandedNowPlayingDialog(
         }
     }
 
+    // A phone on its side is too short for one column, so the controls go beside the track details.
+    val isShortScreen = LocalConfiguration.current.screenHeightDp < SHORT_SCREEN_HEIGHT_DP
+    val trackDetails: @Composable ColumnScope.() -> Unit = {
+        if (artwork != null) {
+            Image(
+                bitmap = artwork.asImageBitmap(),
+                contentDescription = "Album art",
+                modifier = Modifier
+                    .align(if (isShortScreen) Alignment.Start else Alignment.CenterHorizontally)
+                    .size(if (isShortScreen) 96.dp else 220.dp)
+                    .clip(MaterialTheme.shapes.medium)
+            )
+        }
+        Text(
+            trackName,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (!artistName.isNullOrBlank()) {
+            Text(artistName, style = MaterialTheme.typography.bodyLarge)
+        }
+        val details = listOfNotNull(
+            album?.takeIf { it.isNotBlank() },
+            genre?.takeIf { it.isNotBlank() },
+            if (year > 0L) year.toString() else null
+        ).joinToString(" • ")
+        if (details.isNotEmpty()) {
+            Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    val controls: @Composable ColumnScope.() -> Unit = {
+        if (durationSafe > 0L) {
+            Slider(
+                value = seekValueMs.coerceIn(0f, durationSafe.toFloat()),
+                onValueChange = {
+                    isSeeking = true
+                    seekValueMs = it
+                },
+                valueRange = 0f..durationSafe.toFloat(),
+                onValueChangeFinished = {
+                    isSeeking = false
+                    onSeekTo(seekValueMs.toLong())
+                },
+                colors = SliderDefaults.colors(
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceBright
+                )
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    formatPlaybackDuration(seekValueMs.toLong()),
+                    style = MaterialTheme.typography.labelSmall
+                )
+                Text(
+                    formatPlaybackDuration(durationSafe),
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isPlayingPlaylist) {
+                SkipButton(R.drawable.ic_skip_previous, "Prev", enabled = hasPrev, onClick = onPrev)
+            }
+            PlayPauseButton(isPlaying = isPlaying, onClick = onPlayPause, size = if (isShortScreen) 56.dp else 72.dp)
+            if (isPlayingPlaylist) {
+                SkipButton(R.drawable.ic_skip_next, "Next", enabled = hasNext, onClick = onNext)
+            }
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            TextButton(
+                onClick = onToggleRepeat,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = if (isRepeatActive(repeatMode)) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            ) {
+                IconLabel(
+                    if (repeatMode == PlaybackStateCompat.REPEAT_MODE_ONE) {
+                        R.drawable.ic_repeat_one
+                    } else {
+                        R.drawable.ic_repeat
+                    },
+                    repeatModeLabel(repeatMode)
+                )
+            }
+            TextButton(
+                onClick = onToggleFlag,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = if (isFlagged) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            ) {
+                IconLabel(
+                    if (isFlagged) SharedR.drawable.ic_flag_filled else SharedR.drawable.ic_flag,
+                    if (isFlagged) "Unflag" else "Flag"
+                )
+            }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Now Playing") },
+        properties = DialogProperties(usePlatformDefaultWidth = !isShortScreen),
+        title = if (isShortScreen) null else ({ Text("Now Playing") }),
         text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (artwork != null) {
-                    Image(
-                        bitmap = artwork.asImageBitmap(),
-                        contentDescription = "Album art",
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .size(220.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                    )
-                }
-                Text(
-                    trackName,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!artistName.isNullOrBlank()) {
-                    Text(artistName, style = MaterialTheme.typography.bodyLarge)
-                }
-                val details = listOfNotNull(
-                    album?.takeIf { it.isNotBlank() },
-                    genre?.takeIf { it.isNotBlank() },
-                    if (year > 0L) year.toString() else null
-                ).joinToString(" • ")
-                if (details.isNotEmpty()) {
-                    Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (durationSafe > 0L) {
-                    Slider(
-                        value = seekValueMs.coerceIn(0f, durationSafe.toFloat()),
-                        onValueChange = {
-                            isSeeking = true
-                            seekValueMs = it
-                        },
-                        valueRange = 0f..durationSafe.toFloat(),
-                        onValueChangeFinished = {
-                            isSeeking = false
-                            onSeekTo(seekValueMs.toLong())
-                        },
-                        colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.primary,
-                            activeTrackColor = MaterialTheme.colorScheme.primary,
-                            inactiveTrackColor = MaterialTheme.colorScheme.surfaceBright
-                        )
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            formatPlaybackDuration(seekValueMs.toLong()),
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                        Text(
-                            formatPlaybackDuration(durationSafe),
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                }
+            if (isShortScreen) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (isPlayingPlaylist) {
-                        SkipButton(R.drawable.ic_skip_previous, "Prev", enabled = hasPrev, onClick = onPrev)
-                    }
-                    PlayPauseButton(isPlaying = isPlaying, onClick = onPlayPause, size = 72.dp)
-                    if (isPlayingPlaylist) {
-                        SkipButton(R.drawable.ic_skip_next, "Next", enabled = hasNext, onClick = onNext)
-                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        content = trackDetails
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        content = controls
+                    )
                 }
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+            } else {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    TextButton(
-                        onClick = onToggleRepeat,
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = if (isRepeatActive(repeatMode)) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                    ) {
-                        IconLabel(
-                            if (repeatMode == PlaybackStateCompat.REPEAT_MODE_ONE) {
-                                R.drawable.ic_repeat_one
-                            } else {
-                                R.drawable.ic_repeat
-                            },
-                            repeatModeLabel(repeatMode)
-                        )
-                    }
-                    TextButton(
-                        onClick = onToggleFlag,
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = if (isFlagged) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                    ) {
-                        IconLabel(
-                            if (isFlagged) SharedR.drawable.ic_flag_filled else SharedR.drawable.ic_flag,
-                            if (isFlagged) "Unflag" else "Flag"
-                        )
-                    }
+                    trackDetails()
+                    controls()
                 }
             }
         },
@@ -2560,6 +2592,9 @@ fun ExpandedNowPlayingDialog(
         }
     )
 }
+
+/** Below this height, Now Playing is laid out in two columns. */
+private const val SHORT_SCREEN_HEIGHT_DP = 480
 
 @Composable
 private fun SkipButton(iconRes: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
