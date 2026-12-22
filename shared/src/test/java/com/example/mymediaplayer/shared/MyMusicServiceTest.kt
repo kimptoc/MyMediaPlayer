@@ -409,6 +409,35 @@ class MyMusicServiceTest {
         assertTrue(entries[3].mediaId.startsWith("smart_playlist:"))
     }
 
+    /** Android Auto paints browse icons one flat colour, so tiles with a filled background show as blank squares. */
+    @Test
+    fun buildHomeItems_useTheSymbolOnlyCarIcons() {
+        val service = Robolectric.buildService(MyMusicService::class.java).get()
+        service.mediaCacheService.addFile(
+            MediaFileInfo(
+                uriString = "content://test/song1",
+                displayName = "Song One.mp3",
+                sizeBytes = 1L,
+                genre = "Rock",
+                year = 1994
+            )
+        )
+
+        val icons = service.buildHomeItems().map { it.description.iconUri!!.lastPathSegment!!.toInt() }
+
+        assertEquals(
+            listOf(
+                R.drawable.ic_car_playlists,
+                R.drawable.ic_car_genres,
+                R.drawable.ic_car_decades,
+                R.drawable.ic_car_albums,
+                R.drawable.ic_car_artists,
+                R.drawable.ic_car_song
+            ),
+            icons
+        )
+    }
+
     @Test
     fun buildHomeItems_showsPlaylistsTileWhenOnlySmartPlaylistsAvailable() {
         val service = Robolectric.buildService(MyMusicService::class.java).get()

@@ -15,6 +15,13 @@ The phone app, shown with made-up demo songs.
   <img src="docs/screenshots/songs-landscape.png" width="736" alt="Songs tab in landscape">
 </p>
 
+In Android Auto:
+
+<p>
+  <img src="docs/screenshots/android-auto-home.png" width="360" alt="Android Auto home screen with Playlists, Genres, Decades, Albums, Artists and Songs">
+  <img src="docs/screenshots/android-auto-genres.png" width="360" alt="Android Auto list of genres">
+</p>
+
 DEV NOTES
 
 Test by connecting real phone to PC using USB and run the desktop head unit to mimic in car UI.
