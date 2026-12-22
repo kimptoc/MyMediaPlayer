@@ -66,7 +66,7 @@ internal class AnnouncementPreGenerator(
         private val STANDARD_TTS_VOICES =
             listOf("en-US-Neural2-F", "en-US-Neural2-J", "en-US-Neural2-I")
 
-        /** Gemini API TTS returns raw 16-bit little-endian PCM at 24 kHz, which we wrap as WAV. */
+        /** Sample rate of Gemini API raw PCM audio when the response does not state one. */
         private const val GEMINI_TTS_SAMPLE_RATE = 24000
 
         private const val GEMINI_API_LABEL = "Gemini API"
@@ -604,8 +604,9 @@ internal class AnnouncementPreGenerator(
     }
 
     /**
-     * Option 2: Gemini API `generateContent` TTS. Returns raw PCM (24 kHz, 16-bit LE) which is
-     * wrapped in a WAV container so it can be played by the existing announcement player.
+     * Option 2: Gemini API `generateContent` TTS. Gemini 3.8 returns a complete WAV file, which is
+     * saved as is. Raw 16-bit little-endian PCM, as older models returned, is wrapped in a WAV
+     * container so the existing announcement player can play it.
      */
     @androidx.annotation.VisibleForTesting
     internal suspend fun fetchGeminiApiTtsAudio(text: String, apiKey: String): SynthResult =
@@ -636,12 +637,18 @@ internal class AnnouncementPreGenerator(
                                 Log.w(TAG, "Gemini API TTS response missing inline audio data")
                                 return@await SynthResult.Failed
                             }
-                            val pcm = Base64.decode(inline.first, Base64.DEFAULT)
-                            if (pcm.isEmpty()) {
+                            val audio = Base64.decode(inline.first, Base64.DEFAULT)
+                            if (audio.isEmpty()) {
                                 Log.w(TAG, "Gemini API TTS returned empty audio data")
                                 return@await SynthResult.Failed
                             }
-                            SynthResult.Success(writeWavFile(pcm, inline.second, channels = 1))
+                            SynthResult.Success(
+                                if (isWav(audio)) {
+                                    writeAnnouncementFile(audio, "wav", audio.size)
+                                } else {
+                                    writeWavFile(audio, inline.second, channels = 1)
+                                }
+                            )
                         }
                     }
                 }
@@ -672,6 +679,11 @@ internal class AnnouncementPreGenerator(
         }
         return null
     }
+
+    private fun isWav(bytes: ByteArray): Boolean =
+        bytes.size >= 12 &&
+            String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+            String(bytes, 8, 4, Charsets.US_ASCII) == "WAVE"
 
     private fun parseSampleRate(mimeType: String?): Int {
         val match = Regex("rate=(\\d+)").find(mimeType ?: "")
