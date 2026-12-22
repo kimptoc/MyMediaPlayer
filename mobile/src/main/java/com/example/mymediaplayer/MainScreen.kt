@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -2437,7 +2438,10 @@ fun ExpandedNowPlayingDialog(
     }
 
     // A phone on its side is too short for one column, so the controls go beside the track details.
-    val isShortScreen = LocalConfiguration.current.screenHeightDp < SHORT_SCREEN_HEIGHT_DP
+    // Portrait split-screen is short too, but too narrow for two columns, so it scrolls instead.
+    val isShortScreen = LocalConfiguration.current.run {
+        screenHeightDp < SHORT_SCREEN_HEIGHT_DP && screenWidthDp >= TWO_COLUMN_MIN_WIDTH_DP
+    }
     val trackDetails: @Composable ColumnScope.() -> Unit = {
         if (artwork != null) {
             Image(
@@ -2593,8 +2597,9 @@ fun ExpandedNowPlayingDialog(
     )
 }
 
-/** Below this height, Now Playing is laid out in two columns. */
+/** Below this height, Now Playing is laid out in two columns if the window is wide enough. */
 private const val SHORT_SCREEN_HEIGHT_DP = 480
+private const val TWO_COLUMN_MIN_WIDTH_DP = 600
 
 @Composable
 private fun SkipButton(iconRes: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
@@ -2903,9 +2908,10 @@ private fun SongsTabContent(
         }
     }
 
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         FilterPill(
             label = if (songsFavoritesOnly) "Show all songs" else "Favorites only",
@@ -2913,29 +2919,31 @@ private fun SongsTabContent(
         )
 
         val (decadeMenuExpanded, setDecadeMenuExpanded) = remember { mutableStateOf(false) }
-        FilterPill(
-            label = "Decade: ${selectedDecade ?: "All"}",
-            onClick = { setDecadeMenuExpanded(true) }
-        )
-        DropdownMenu(
-            expanded = decadeMenuExpanded,
-            onDismissRequest = { setDecadeMenuExpanded(false) }
-        ) {
-            DropdownMenuItem(
-                text = { Text("All") },
-                onClick = {
-                    setDecadeMenuExpanded(false)
-                    onDecadeSelected(null)
-                }
+        Box {
+            FilterPill(
+                label = "Decade: ${selectedDecade ?: "All"}",
+                onClick = { setDecadeMenuExpanded(true) }
             )
-            availableDecades.forEach { decade ->
+            DropdownMenu(
+                expanded = decadeMenuExpanded,
+                onDismissRequest = { setDecadeMenuExpanded(false) }
+            ) {
                 DropdownMenuItem(
-                    text = { Text(decade) },
+                    text = { Text("All") },
                     onClick = {
                         setDecadeMenuExpanded(false)
-                        onDecadeSelected(decade)
+                        onDecadeSelected(null)
                     }
                 )
+                availableDecades.forEach { decade ->
+                    DropdownMenuItem(
+                        text = { Text(decade) },
+                        onClick = {
+                            setDecadeMenuExpanded(false)
+                            onDecadeSelected(decade)
+                        }
+                    )
+                }
             }
         }
     }
