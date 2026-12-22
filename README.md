@@ -2,6 +2,19 @@
 
 Basic media player for use with android auto
 
+## Screenshots
+
+The phone app, shown with made-up demo songs.
+
+<p>
+  <img src="docs/screenshots/songs.png" width="240" alt="Songs tab with the current track highlighted">
+  <img src="docs/screenshots/now-playing.png" width="240" alt="Now Playing with album art and playback controls">
+  <img src="docs/screenshots/playlists.png" width="240" alt="Playlists tab with the user's own and automatic playlists">
+</p>
+<p>
+  <img src="docs/screenshots/songs-landscape.png" width="736" alt="Songs tab in landscape">
+</p>
+
 DEV NOTES
 
 Test by connecting real phone to PC using USB and run the desktop head unit to mimic in car UI.
