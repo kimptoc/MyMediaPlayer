@@ -28,7 +28,13 @@ enum class TtsBackend(val storageValue: String, val displayName: String) {
 
 /** Model/voice identifiers shared by the synthesis paths and key validation. */
 object TtsModels {
-    const val GEMINI_API_TTS_MODEL = "gemini-2.5-flash-preview-tts"
+    /** Flash-Lite is the low-latency, low-cost tier, which suits one short spoken line per track. */
+    const val GEMINI_API_TTS_MODEL = "gemini-3.8-flash-lite-tts"
+
+    /**
+     * Cloud Text-to-Speech has its own model list, which doesn't include the Gemini 3.8 voices.
+     * Google plans to retire this one on 15 June 2027.
+     */
     const val CLOUD_TTS_GEMINI_MODEL = "gemini-2.5-flash-tts"
     const val GEMINI_VOICE = "Kore"
 

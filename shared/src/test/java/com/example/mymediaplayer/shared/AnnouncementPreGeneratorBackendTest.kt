@@ -10,6 +10,7 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -78,6 +79,31 @@ class AnnouncementPreGeneratorBackendTest {
         assertEquals("RIFF", String(bytes, 0, 4, Charsets.US_ASCII))
         assertEquals("WAVE", String(bytes, 8, 4, Charsets.US_ASCII))
         assertTrue("WAV should contain the 44-byte header plus PCM payload", bytes.size > 44)
+    }
+
+    @Test
+    fun geminiApi_wavResponse_isSavedUnchanged() = runTest {
+        val wav = "RIFF".toByteArray() + byteArrayOf(44, 0, 0, 0) + "WAVE".toByteArray() +
+            ByteArray(40) { it.toByte() }
+        var requestedUrl = ""
+        AnnouncementPreGenerator.testInterceptor = okhttp3.Interceptor { chain ->
+            requestedUrl = chain.request().url.toString()
+            val data = Base64.encodeToString(wav, Base64.NO_WRAP)
+            response(
+                chain,
+                200,
+                "{\"candidates\":[{\"content\":{\"parts\":[{\"inlineData\":" +
+                    "{\"mimeType\":\"audio/wav\",\"data\":\"$data\"}}]}}]}",
+            )
+        }
+        val generator = preGen(ApplicationProvider.getApplicationContext(), this.testScheduler)
+
+        val result = generator.fetchGeminiApiTtsAudio("hello", "fake_key")
+
+        assertTrue(requestedUrl, requestedUrl.endsWith("/v1beta/models/gemini-3.8-flash-lite-tts:generateContent"))
+        assertTrue(result is AnnouncementPreGenerator.SynthResult.Success)
+        val saved = (result as AnnouncementPreGenerator.SynthResult.Success).file.readBytes()
+        assertArrayEquals("a second WAV header would be heard as noise", wav, saved)
     }
 
     @Test
