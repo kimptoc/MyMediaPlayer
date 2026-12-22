@@ -3,7 +3,6 @@ package com.example.mymediaplayer
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.support.v4.media.session.PlaybackStateCompat
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 
@@ -11,6 +10,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,16 +19,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,12 +74,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.mymediaplayer.shared.CHRISTMAS_PLAYLIST_TITLE
 import com.example.mymediaplayer.shared.LibraryHiding
@@ -78,6 +95,7 @@ import com.example.mymediaplayer.shared.isWorshipMusic
 import com.example.mymediaplayer.shared.libraryGenreOf
 import com.example.mymediaplayer.shared.MediaFileInfo
 import com.example.mymediaplayer.shared.PlaylistInfo
+import com.example.mymediaplayer.shared.R as SharedR
 
 
 data class TrustedBluetoothDevice(
@@ -245,88 +263,65 @@ fun MainScreen(
 
     Scaffold(
         topBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = run {
-                    val lineColor = MaterialTheme.colorScheme.tertiary
-                    Modifier.drawBehind {
-                        drawLine(
-                            color = lineColor,
-                            start = androidx.compose.ui.geometry.Offset(0f, size.height),
-                            end = androidx.compose.ui.geometry.Offset(size.width, size.height),
-                            strokeWidth = 3.dp.toPx()
-                        )
-                    }
-                }
-            ) {
-                Column {
-                    TopAppBar(
-                        title = {
-                            if (isSearchExpanded) {
-                                TextField(
-                                    value = uiState.search.searchQuery,
-                                    onValueChange = onSearchQueryChanged,
-                                    placeholder = { Text("Search title, artist, album, genre", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = TextFieldDefaults.colors(
-                                        focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                                        unfocusedIndicatorColor = MaterialTheme.colorScheme.outline,
-                                        cursorColor = MaterialTheme.colorScheme.primary,
-                                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                                    )
+            TopAppBar(
+                title = {
+                    if (isSearchExpanded) {
+                        TextField(
+                            value = uiState.search.searchQuery,
+                            onValueChange = onSearchQueryChanged,
+                            placeholder = {
+                                Text(
+                                    "Search title, artist, album, genre",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                            } else {
-                                Text("MyMediaPlayer")
-                            }
-                        },
-                        navigationIcon = {
-                            if (isSearchExpanded) {
-                                TextButton(onClick = {
-                                    setIsSearchExpanded(false)
-                                    onClearSearch()
-                                }) { Text("Back") }
-                            }
-                        },
-                        actions = {
-                            MainScreenTopBarActions(
-                                isSearchExpanded = isSearchExpanded,
-                                searchQuery = uiState.search.searchQuery,
-                                menuExpanded = menuExpanded,
-                                setMenuExpanded = setMenuExpanded,
-                                setIsSearchExpanded = setIsSearchExpanded,
-                                setScanCountText = setScanCountText,
-                                setScanDeepMode = setScanDeepMode,
-                                setShowScanDialog = setShowScanDialog,
-                                setPlaylistCountText = setPlaylistCountText,
-                                setShowPlaylistDialog = setShowPlaylistDialog,
-                                onOpenSettings = onOpenSettings,
-                                onClearSearch = onClearSearch,
-                                lastScanLimit = uiState.scan.lastScanLimit,
-                                deepScanEnabled = uiState.scan.deepScanEnabled,
-                                lastPlaylistCount = uiState.playlist.lastPlaylistCount,
-                                hasScannedFiles = uiState.scan.scannedFiles.isNotEmpty()
+                            },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge,
+                            shape = MaterialTheme.shapes.extraLarge,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = TextFieldDefaults.colors(
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                             )
-                        }
-                    )
-                    Box(
-                        modifier = run {
-                            val boxColor = MaterialTheme.colorScheme.primary
-                            Modifier
-                                .fillMaxWidth()
-                                .height(2.dp)
-                                .drawBehind {
-                                    drawRoundRect(
-                                        color = boxColor,
-                                        cornerRadius = CornerRadius(2.dp.toPx())
-                                    )
-                                }
-                        }
+                        )
+                    } else if (isShortWideWindow()) {
+                        LibraryTabRow(uiState.library.selectedTab, onTabSelected)
+                    } else {
+                        Text("MyMediaPlayer")
+                    }
+                },
+                navigationIcon = {
+                    if (isSearchExpanded) {
+                        IconButton(onClick = {
+                            setIsSearchExpanded(false)
+                            onClearSearch()
+                        }) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
+                    }
+                },
+                actions = {
+                    MainScreenTopBarActions(
+                        isSearchExpanded = isSearchExpanded,
+                        searchQuery = uiState.search.searchQuery,
+                        menuExpanded = menuExpanded,
+                        setMenuExpanded = setMenuExpanded,
+                        setIsSearchExpanded = setIsSearchExpanded,
+                        setScanCountText = setScanCountText,
+                        setScanDeepMode = setScanDeepMode,
+                        setShowScanDialog = setShowScanDialog,
+                        setPlaylistCountText = setPlaylistCountText,
+                        setShowPlaylistDialog = setShowPlaylistDialog,
+                        onOpenSettings = onOpenSettings,
+                        onClearSearch = onClearSearch,
+                        lastScanLimit = uiState.scan.lastScanLimit,
+                        deepScanEnabled = uiState.scan.deepScanEnabled,
+                        lastPlaylistCount = uiState.playlist.lastPlaylistCount,
+                        hasScannedFiles = uiState.scan.scannedFiles.isNotEmpty()
                     )
                 }
-            }
+            )
         },
         bottomBar = {
             if (uiState.playback.currentTrackName != null) {
@@ -334,6 +329,7 @@ fun MainScreen(
                     trackName = uiState.playback.currentTrackName,
                     artistName = uiState.playback.currentArtistName,
                     isPlaying = uiState.playback.isPlaying,
+                    artwork = nowPlayingArt,
                     onPlayPause = onPlayPause,
                     onOpenExpanded = { setShowExpandedNowPlayingDialog(true) }
                 )
@@ -636,7 +632,10 @@ private fun QueueItem(
         onClick = {
             onQueueItemSelected(item.queueId)
         },
-        enabled = !isActive
+        enabled = !isActive,
+        colors = ButtonDefaults.textButtonColors(
+            disabledContentColor = MaterialTheme.colorScheme.primary
+        )
     ) {
         Text(
             text = if (isActive) "▶ ${item.title}" else item.title,
@@ -1029,6 +1028,7 @@ fun CreateRandomPlaylistDialog(
 @Composable
 private fun CategoryTabContent(
     title: String,
+    categoryIconRes: Int,
     categories: List<String>,
     categoryCounts: Map<String, Int>,
     isLoading: Boolean,
@@ -1073,24 +1073,27 @@ private fun CategoryTabContent(
     }
     val (selectedLetter, setSelectedLetter) = rememberSaveable(title) { mutableStateOf<String?>(null) }
 
+    // The song list's own header names the open category, so skip its card when height is short.
+    val showCategories = selectedLabel == null || !isShortWideWindow()
     Column {
-        if (headerContent != null) {
+        if (headerContent != null && showCategories) {
             headerContent()
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        CategoryListSection(
+        if (showCategories) CategoryListSection(
             categories = categories,
             categoryCounts = categoryCounts,
             selectedLabel = selectedLabel,
             selectedLetter = selectedLetter,
+            categoryIconRes = categoryIconRes,
             enableAlphaIndex = enableAlphaIndex,
             letters = letters,
             onSelectedLetterChanged = { setSelectedLetter(it) },
             onCategorySelected = onCategorySelected
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        if (showCategories) Spacer(modifier = Modifier.height(8.dp))
 
         CategorySongsSection(
             title = title,
@@ -1122,16 +1125,17 @@ private fun CategoryListSection(
     categoryCounts: Map<String, Int>,
     selectedLabel: String?,
     selectedLetter: String?,
+    categoryIconRes: Int,
     enableAlphaIndex: Boolean,
     letters: List<String>,
     onSelectedLetterChanged: (String?) -> Unit,
     onCategorySelected: (String) -> Unit
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        color = MaterialTheme.colorScheme.surface,
         modifier = Modifier.fillMaxWidth()
     ) {
-        LazyColumn(modifier = Modifier.padding(8.dp)) {
+        LazyColumn {
             val filteredCategories = if (selectedLetter == null) {
                 categories
             } else {
@@ -1177,6 +1181,7 @@ private fun CategoryListSection(
                 } ?: category
                 CategoryCard(
                     title = displayTitle,
+                    iconRes = categoryIconRes,
                     isSelected = category == selectedLabel,
                     isCompact = selectedLabel != null,
                     onClick = { onCategorySelected(category) }
@@ -1209,37 +1214,44 @@ private fun CategorySongsSection(
     currentMediaId: String?
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surface,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column {
             if (selectedLabel != null) {
-                TextButton(onClick = onClearCategorySelection) {
-                    Text("Back to all $title")
+                val isShortScreen = isShortWideWindow()
+                val header: @Composable () -> Unit = {
+                    ListHeader(isShortScreen) {
+                        TextButton(onClick = onClearCategorySelection) {
+                            Text("Back to all $title")
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Songs in $selectedLabel",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        PlaybackButtonsRow(
+                            isPlaying = isPlaying,
+                            isPlayingPlaylist = isPlayingPlaylist,
+                            hasNext = hasNext,
+                            hasPrev = hasPrev,
+                            showNavForNonPlaylist = true,
+                            onPlay = onPlay,
+                            onShuffle = onShuffle,
+                            onStop = onStop,
+                            onNext = onNext,
+                            onPrev = onPrev
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
                 }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Songs in $selectedLabel",
-                    style = MaterialTheme.typography.titleSmall
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                PlaybackButtonsRow(
-                    isPlaying = isPlaying,
-                    isPlayingPlaylist = isPlayingPlaylist,
-                    hasNext = hasNext,
-                    hasPrev = hasPrev,
-                    showNavForNonPlaylist = true,
-                    onPlay = onPlay,
-                    onShuffle = onShuffle,
-                    onStop = onStop,
-                    onNext = onNext,
-                    onPrev = onPrev
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+                if (!isShortScreen || songs.isEmpty()) header()
                 if (songs.isEmpty()) {
                     Text("No songs in $selectedLabel")
                 } else {
                     LazyColumn {
+                        if (isShortScreen) item { header() }
                         items(songs) { file ->
                             FileCard(
                                 file = file,
@@ -1410,7 +1422,7 @@ private fun AlbumSearchHitCard(
             .fillMaxWidth()
             .padding(vertical = 4.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
         )
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
@@ -1422,7 +1434,8 @@ private fun AlbumSearchHitCard(
             )
             Text(
                 text = "${hit.matchedCount} matched • ${hit.songs.size} track(s)",
-                style = MaterialTheme.typography.labelSmall
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1541,31 +1554,42 @@ private fun SongsListSection(
     enableSelection: Boolean = false,
     selectedUris: Set<String> = emptySet(),
     onSelectionToggle: (MediaFileInfo) -> Unit = {},
-    currentMediaId: String?
+    currentMediaId: String?,
+    filters: @Composable () -> Unit = {}
 ) {
+    val isShortScreen = isShortWideWindow()
     if (songs.isEmpty()) {
+        filters()
         Text("No songs found")
         return
     }
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium
-    )
-    Spacer(modifier = Modifier.height(8.dp))
-    PlaybackButtonsRow(
-        isPlaying = isPlaying,
-        isPlayingPlaylist = isPlayingPlaylist,
-        hasNext = hasNext,
-        hasPrev = hasPrev,
-        showNavForNonPlaylist = true,
-        onPlay = onPlay,
-        onShuffle = onShuffle,
-        onStop = onStop,
-        onNext = onNext,
-        onPrev = onPrev
-    )
-    Spacer(modifier = Modifier.height(8.dp))
+    val header: @Composable () -> Unit = {
+        ListHeader(isShortScreen) {
+            filters()
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            PlaybackButtonsRow(
+                isPlaying = isPlaying,
+                isPlayingPlaylist = isPlayingPlaylist,
+                hasNext = hasNext,
+                hasPrev = hasPrev,
+                showNavForNonPlaylist = true,
+                onPlay = onPlay,
+                onShuffle = onShuffle,
+                onStop = onStop,
+                onNext = onNext,
+                onPrev = onPrev
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+    if (!isShortScreen) header()
     LazyColumn {
+        // Scrolls away with the songs when there is little height.
+        if (isShortScreen) item { header() }
         items(songs) { file ->
             FileCard(
                 file = file,
@@ -1666,10 +1690,10 @@ private fun PlaylistList(
     onPlaylistSelected: (PlaylistInfo) -> Unit
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        color = MaterialTheme.colorScheme.surface,
         modifier = Modifier.fillMaxWidth()
     ) {
-        LazyColumn(modifier = Modifier.padding(8.dp)) {
+        LazyColumn {
             items(playlists) { playlist ->
                 val isSmart = playlist.uriString.startsWith(MainViewModel.SMART_PREFIX)
                 val songCount = songCounts[playlist.uriString]
@@ -1816,52 +1840,56 @@ private fun PlaylistDetails(
     val hasUnsavedChanges = isEditing && (editableSongs != playlistSongs || dedupeOnSave)
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surface,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            PlaylistHeader(
-                selectedPlaylist = selectedPlaylist,
-                playlistSongs = playlistSongs,
-                isEditing = isEditing,
-                editableSongs = editableSongs,
-                dedupeOnSave = dedupeOnSave,
-                hasUnsavedChanges = hasUnsavedChanges,
-                onClearPlaylistSelection = onClearPlaylistSelection,
-                setPendingClearSelection = setPendingClearSelection,
-                setShowDiscardChangesDialog = setShowDiscardChangesDialog,
-                setIsEditing = setIsEditing,
-                setEditableSongs = setEditableSongs,
-                setDraggingIndex = setDraggingIndex,
-                setDraggingOffsetY = { draggingOffsetY = it },
-                setDedupeOnSave = setDedupeOnSave,
-                setEditSearchQuery = setEditSearchQuery,
-                onSavePlaylistEdits = onSavePlaylistEdits
-            )
+        Column {
+            val selectedPlaylistTitle = selectedPlaylist.displayName.removeSuffix(".m3u")
+            val isSelectedPlaylistActive = isPlayingPlaylist &&
+                queueTitle?.trim()?.equals(selectedPlaylistTitle, ignoreCase = true) == true
 
-            Spacer(modifier = Modifier.height(8.dp))
+            ListHeader(isShortWideWindow()) {
+                PlaylistHeader(
+                    selectedPlaylist = selectedPlaylist,
+                    playlistSongs = playlistSongs,
+                    isEditing = isEditing,
+                    editableSongs = editableSongs,
+                    dedupeOnSave = dedupeOnSave,
+                    hasUnsavedChanges = hasUnsavedChanges,
+                    onClearPlaylistSelection = onClearPlaylistSelection,
+                    setPendingClearSelection = setPendingClearSelection,
+                    setShowDiscardChangesDialog = setShowDiscardChangesDialog,
+                    setIsEditing = setIsEditing,
+                    setEditableSongs = setEditableSongs,
+                    setDraggingIndex = setDraggingIndex,
+                    setDraggingOffsetY = { draggingOffsetY = it },
+                    setDedupeOnSave = setDedupeOnSave,
+                    setEditSearchQuery = setEditSearchQuery,
+                    onSavePlaylistEdits = onSavePlaylistEdits
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                if (!isLoading) {
+                    PlaybackButtonsRow(
+                        isPlaying = isPlaying && isSelectedPlaylistActive,
+                        isPlayingPlaylist = isSelectedPlaylistActive,
+                        hasNext = hasNext,
+                        hasPrev = hasPrev,
+                        showShuffleWhenPlaying = true,
+                        onPlay = { onPlayPlaylist(selectedPlaylist) },
+                        onShuffle = { onShufflePlaylistSongs(selectedPlaylist, playlistSongs) },
+                        onStop = onStop,
+                        onNext = onNext,
+                        onPrev = onPrev
+                    )
+                }
+            }
 
             if (isLoading) {
                 CircularProgressIndicator()
                 return@Column
             }
-
-            val selectedPlaylistTitle = selectedPlaylist.displayName.removeSuffix(".m3u")
-            val isSelectedPlaylistActive = isPlayingPlaylist &&
-                queueTitle?.trim()?.equals(selectedPlaylistTitle, ignoreCase = true) == true
-
-            PlaybackButtonsRow(
-                isPlaying = isPlaying && isSelectedPlaylistActive,
-                isPlayingPlaylist = isSelectedPlaylistActive,
-                hasNext = hasNext,
-                hasPrev = hasPrev,
-                showShuffleWhenPlaying = true,
-                onPlay = { onPlayPlaylist(selectedPlaylist) },
-                onShuffle = { onShufflePlaylistSongs(selectedPlaylist, playlistSongs) },
-                onStop = onStop,
-                onNext = onNext,
-                onPrev = onPrev
-            )
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -1948,7 +1976,7 @@ private fun PlaylistHeader(
 
     Text(
         text = selectedPlaylist.displayName.removeSuffix(".m3u"),
-        style = MaterialTheme.typography.titleSmall
+        style = MaterialTheme.typography.titleMedium
     )
     Spacer(modifier = Modifier.height(4.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2202,55 +2230,86 @@ private fun PlaybackButtonsRow(
             Button(
                 onClick = onPlay,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
                 )
-            ) { Text("Play") }
+            ) { IconLabel(R.drawable.ic_play, "Play") }
             Button(
                 onClick = onShuffle,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface
                 )
-            ) { Text("Shuffle") }
+            ) { IconLabel(R.drawable.ic_shuffle, "Shuffle") }
         }
     }
+}
+
+/** A button label with a leading icon; the text already names the action. */
+@Composable
+private fun IconLabel(iconRes: Int, label: String) {
+    Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(20.dp))
+    Spacer(modifier = Modifier.width(8.dp))
+    Text(label)
+}
+
+/** A filter or sort choice. A disabled pill is the choice in use, so it is highlighted, not faded. */
+@Composable
+private fun FilterPill(label: String, onClick: () -> Unit, enabled: Boolean = true) {
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            disabledContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        )
+    ) { Text(label) }
+}
+
+/** The leading picture of a list row: the same tiles Android Auto shows for this app. */
+@Composable
+private fun RowTile(iconRes: Int) {
+    Image(
+        painter = painterResource(iconRes),
+        contentDescription = null,
+        modifier = Modifier
+            .size(48.dp)
+            .clip(MaterialTheme.shapes.small)
+    )
 }
 
 @Composable
 private fun CategoryCard(
     title: String,
+    iconRes: Int,
     isSelected: Boolean,
     isCompact: Boolean = false,
     onClick: () -> Unit
 ) {
     val colors = if (isSelected) {
-        CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+        CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        )
     } else {
-        CardDefaults.cardColors()
+        CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     }
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = if (isCompact) 2.dp else 4.dp)
-            .then(
-                if (isSelected) {
-                    Modifier.border(
-                        width = 3.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)
-                    )
-                } else {
-                    Modifier
-                }
-            )
+            .clip(MaterialTheme.shapes.medium)
             .clickable { onClick() },
         colors = colors
     ) {
         Row(
             modifier = Modifier.padding(if (isCompact) 8.dp else 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            RowTile(iconRes)
             Text(
                 text = title,
                 style = if (isCompact) {
@@ -2269,63 +2328,71 @@ fun PlaybackBar(
     trackName: String,
     artistName: String?,
     isPlaying: Boolean,
+    artwork: Bitmap? = null,
     onPlayPause: () -> Unit,
     onOpenExpanded: () -> Unit
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onOpenExpanded() }
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = run {
-                    val barColor = MaterialTheme.colorScheme.primary
-                    Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .drawBehind {
-                            drawRoundRect(
-                                color = barColor,
-                                cornerRadius = CornerRadius(3.dp.toPx())
-                            )
-                        }
-                }
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (artwork != null) {
+                Image(
+                    bitmap = artwork.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(MaterialTheme.shapes.small)
+                )
+            } else {
+                RowTile(R.drawable.ic_song_tile)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = trackName,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!artistName.isNullOrBlank()) {
                     Text(
-                        text = trackName,
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = artistName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (!artistName.isNullOrBlank()) {
-                        Text(
-                            text = artistName,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                FilledTonalButton(
-                    onClick = onPlayPause,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                ) {
-                    Text(if (isPlaying) "Pause" else "Play")
                 }
             }
+            PlayPauseButton(isPlaying = isPlaying, onClick = onPlayPause, size = 48.dp)
         }
+    }
+}
+
+@Composable
+private fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit, size: Dp) {
+    FilledIconButton(
+        onClick = onClick,
+        shape = CircleShape,
+        modifier = Modifier.size(size)
+    ) {
+        Icon(
+            painterResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+            contentDescription = if (isPlaying) "Pause" else "Play",
+            modifier = Modifier.size(size / 2)
+        )
     }
 }
 
@@ -2396,89 +2463,155 @@ fun ExpandedNowPlayingDialog(
         }
     }
 
+    // A phone on its side is too short for one column, so the controls go beside the track details.
+    // Portrait split-screen is short too, but too narrow for two columns, so it scrolls instead.
+    val isShortScreen = isShortWideWindow()
+    val trackDetails: @Composable ColumnScope.() -> Unit = {
+        if (artwork != null) {
+            Image(
+                bitmap = artwork.asImageBitmap(),
+                contentDescription = "Album art",
+                modifier = Modifier
+                    .align(if (isShortScreen) Alignment.Start else Alignment.CenterHorizontally)
+                    .size(if (isShortScreen) 96.dp else 220.dp)
+                    .clip(MaterialTheme.shapes.medium)
+            )
+        }
+        Text(
+            trackName,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (!artistName.isNullOrBlank()) {
+            Text(artistName, style = MaterialTheme.typography.bodyLarge)
+        }
+        val details = listOfNotNull(
+            album?.takeIf { it.isNotBlank() },
+            genre?.takeIf { it.isNotBlank() },
+            if (year > 0L) year.toString() else null
+        ).joinToString(" • ")
+        if (details.isNotEmpty()) {
+            Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    val controls: @Composable ColumnScope.() -> Unit = {
+        if (durationSafe > 0L) {
+            Slider(
+                value = seekValueMs.coerceIn(0f, durationSafe.toFloat()),
+                onValueChange = {
+                    isSeeking = true
+                    seekValueMs = it
+                },
+                valueRange = 0f..durationSafe.toFloat(),
+                onValueChangeFinished = {
+                    isSeeking = false
+                    onSeekTo(seekValueMs.toLong())
+                },
+                colors = SliderDefaults.colors(
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceBright
+                )
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    formatPlaybackDuration(seekValueMs.toLong()),
+                    style = MaterialTheme.typography.labelSmall
+                )
+                Text(
+                    formatPlaybackDuration(durationSafe),
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isPlayingPlaylist) {
+                SkipButton(R.drawable.ic_skip_previous, "Prev", enabled = hasPrev, onClick = onPrev)
+            }
+            PlayPauseButton(isPlaying = isPlaying, onClick = onPlayPause, size = if (isShortScreen) 56.dp else 72.dp)
+            if (isPlayingPlaylist) {
+                SkipButton(R.drawable.ic_skip_next, "Next", enabled = hasNext, onClick = onNext)
+            }
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            TextButton(
+                onClick = onToggleRepeat,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = if (isRepeatActive(repeatMode)) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            ) {
+                IconLabel(
+                    if (repeatMode == PlaybackStateCompat.REPEAT_MODE_ONE) {
+                        R.drawable.ic_repeat_one
+                    } else {
+                        R.drawable.ic_repeat
+                    },
+                    repeatModeLabel(repeatMode)
+                )
+            }
+            TextButton(
+                onClick = onToggleFlag,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = if (isFlagged) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            ) {
+                IconLabel(
+                    if (isFlagged) SharedR.drawable.ic_flag_filled else SharedR.drawable.ic_flag,
+                    if (isFlagged) "Unflag" else "Flag"
+                )
+            }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Now Playing") },
-        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        properties = DialogProperties(usePlatformDefaultWidth = !isShortScreen),
+        title = if (isShortScreen) null else ({ Text("Now Playing") }),
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (artwork != null) {
-                    Image(
-                        bitmap = artwork.asImageBitmap(),
-                        contentDescription = "Album art",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(220.dp)
+            if (isShortScreen) {
+                Row(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        content = trackDetails
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        content = controls
                     )
                 }
-                Text(trackName, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (!artistName.isNullOrBlank()) {
-                    Text(artistName, style = MaterialTheme.typography.bodySmall)
-                }
-                val details = listOfNotNull(
-                    album?.takeIf { it.isNotBlank() },
-                    genre?.takeIf { it.isNotBlank() },
-                    if (year > 0L) year.toString() else null
-                ).joinToString(" • ")
-                if (details.isNotEmpty()) {
-                    Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (durationSafe > 0L) {
-                    Slider(
-                        value = seekValueMs.coerceIn(0f, durationSafe.toFloat()),
-                        onValueChange = {
-                            isSeeking = true
-                            seekValueMs = it
-                        },
-                        valueRange = 0f..durationSafe.toFloat(),
-                        onValueChangeFinished = {
-                            isSeeking = false
-                            onSeekTo(seekValueMs.toLong())
-                        },
-                        colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.primary,
-                            activeTrackColor = MaterialTheme.colorScheme.primary,
-                            inactiveTrackColor = MaterialTheme.colorScheme.outline
-                        )
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            formatPlaybackDuration(seekValueMs.toLong()),
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                        Text(
-                            formatPlaybackDuration(durationSafe),
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (isPlayingPlaylist) {
-                        TextButton(onClick = onPrev, enabled = hasPrev) { Text("Prev") }
-                    }
-                    TextButton(onClick = onPlayPause) { Text(if (isPlaying) "Pause" else "Play") }
-                    if (isPlayingPlaylist) {
-                        TextButton(onClick = onNext, enabled = hasNext) { Text("Next") }
-                    }
-                    TextButton(onClick = onToggleFlag) {
-                        Text(
-                            if (isFlagged) "Unflag" else "Flag",
-                            color = if (isFlagged) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-                TextButton(onClick = onToggleRepeat) {
-                    Text(
-                        repeatModeLabel(repeatMode),
-                        color = if (isRepeatActive(repeatMode)) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
+            } else {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    trackDetails()
+                    controls()
                 }
             }
         },
@@ -2486,6 +2619,40 @@ fun ExpandedNowPlayingDialog(
             TextButton(onClick = onDismiss) { Text("Close") }
         }
     )
+}
+
+private const val SHORT_SCREEN_HEIGHT_DP = 480
+private const val WIDE_SCREEN_MIN_WIDTH_DP = 600
+
+/** A phone on its side: too short to stack everything, but wide enough to put things side by side. */
+@Composable
+private fun isShortWideWindow(): Boolean = LocalConfiguration.current.run {
+    screenHeightDp < SHORT_SCREEN_HEIGHT_DP && screenWidthDp >= WIDE_SCREEN_MIN_WIDTH_DP
+}
+
+/** What sits above a song list: stacked normally, side by side on a phone on its side. */
+@Composable
+private fun ListHeader(isShortScreen: Boolean, content: @Composable () -> Unit) {
+    if (isShortScreen) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) { content() }
+    } else {
+        Column { content() }
+    }
+}
+
+@Composable
+private fun SkipButton(iconRes: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+        modifier = Modifier.size(56.dp)
+    ) {
+        Icon(painterResource(iconRes), contentDescription = label, modifier = Modifier.size(36.dp))
+    }
 }
 
 /** Cycles the phone's repeat button: Off → All → One → Off. */
@@ -2528,9 +2695,10 @@ fun PlaylistCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = if (isCompact) 2.dp else 4.dp)
+            .clip(MaterialTheme.shapes.medium)
             .clickable { onClick() },
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
         )
     ) {
         Row(
@@ -2540,6 +2708,8 @@ fun PlaylistCard(
             val displayTitle = playlist.displayName.removeSuffix(".m3u").let { name ->
                 songCount?.let { count -> "$name ($count)" } ?: name
             }
+            RowTile(SharedR.drawable.ic_auto_playlists)
+            Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = displayTitle,
                 style = if (isCompact) {
@@ -2575,7 +2745,7 @@ fun EditableSongCard(
             .fillMaxWidth()
             .padding(vertical = 4.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
         )
     ) {
         Row(
@@ -2590,13 +2760,15 @@ fun EditableSongCard(
         ) {
             Text(
                 text = file.cleanTitle,
+                style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = if (canDrag) "Drag" else "Filtered",
-                style = MaterialTheme.typography.labelMedium
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             TextButton(
                 onClick = onRemove
@@ -2625,61 +2797,107 @@ fun FileCard(
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
         )
     } else {
-        CardDefaults.cardColors()
+        CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    }
+
+    val actionColors = ButtonDefaults.textButtonColors(
+        contentColor = if (isCurrentTrack) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    )
+
+    val isShortScreen = isShortWideWindow()
+    val actions: @Composable () -> Unit = {
+        if (onAddToPlaylist != null) {
+            TextButton(onClick = onAddToPlaylist, colors = actionColors) {
+                Text("Add")
+            }
+        }
+        if (onShowSongPlaylists != null) {
+            TextButton(onClick = onShowSongPlaylists, colors = actionColors) {
+                Text("Lists")
+            }
+        }
+        if (onRemoveFromPlaylist != null) {
+            TextButton(onClick = onRemoveFromPlaylist) {
+                Text("Remove", color = MaterialTheme.colorScheme.error)
+            }
+        }
     }
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
+            .clip(MaterialTheme.shapes.medium)
             .clickable { onClick() },
         colors = colors
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                text = file.cleanTitle,
-                style = MaterialTheme.typography.bodyLarge
-            )
-            val secondary = buildSongDetails(file)
-            if (secondary.isNotEmpty()) {
-                Text(
-                    text = secondary,
-                    style = MaterialTheme.typography.bodySmall
-                )
+        Column(modifier = Modifier.padding(start = 12.dp, top = 8.dp, end = 4.dp, bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RowTile(R.drawable.ic_song_tile)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isCurrentTrack) {
+                            Icon(
+                                painterResource(R.drawable.ic_equalizer),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .padding(end = 6.dp)
+                                    .size(18.dp)
+                            )
+                        }
+                        Text(
+                            text = file.cleanTitle,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                    val secondary = buildSongDetails(file)
+                    if (secondary.isNotEmpty()) {
+                        Text(
+                            text = secondary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isCurrentTrack) {
+                                LocalContentColor.current
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+                if (isShortScreen) actions()
+                if (isSelectionEnabled && onSelectionToggle != null) {
+                    Checkbox(
+                        checked = isSelected,
+                        onCheckedChange = { onSelectionToggle() }
+                    )
+                }
+                if (onToggleFavorite != null) {
+                    IconButton(onClick = onToggleFavorite) {
+                        Icon(
+                            painterResource(
+                                if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border
+                            ),
+                            contentDescription = if (isFavorite) "Unfavorite" else "Favorite",
+                            tint = if (isFavorite) MaterialTheme.colorScheme.primary else LocalContentColor.current
+                        )
+                    }
+                }
             }
-            if (onAddToPlaylist != null || onToggleFavorite != null || (isSelectionEnabled && onSelectionToggle != null) || onRemoveFromPlaylist != null || onShowSongPlaylists != null) {
-                Spacer(modifier = Modifier.height(6.dp))
+            if (!isShortScreen && (onAddToPlaylist != null || onRemoveFromPlaylist != null || onShowSongPlaylists != null)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (onToggleFavorite != null) {
-                        TextButton(onClick = onToggleFavorite) {
-                            Text(if (isFavorite) "Unfavorite" else "Favorite")
-                        }
-                    }
-                    if (isSelectionEnabled && onSelectionToggle != null) {
-                        Checkbox(
-                            checked = isSelected,
-                            onCheckedChange = { onSelectionToggle() }
-                        )
-                    }
-                    if (onAddToPlaylist != null) {
-                        TextButton(onClick = onAddToPlaylist) {
-                            Text("Add")
-                        }
-                    }
-                    if (onShowSongPlaylists != null) {
-                        TextButton(onClick = onShowSongPlaylists) {
-                            Text("Lists")
-                        }
-                    }
-                    if (onRemoveFromPlaylist != null) {
-                        TextButton(onClick = onRemoveFromPlaylist) {
-                            Text("Remove", color = MaterialTheme.colorScheme.error)
-                        }
-                    }
+                    actions()
                 }
             }
         }
@@ -2738,41 +2956,6 @@ private fun SongsTabContent(
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        TextButton(onClick = onToggleSongsFavoritesOnly) {
-            Text(if (songsFavoritesOnly) "Show all songs" else "Favorites only")
-        }
-
-        val (decadeMenuExpanded, setDecadeMenuExpanded) = remember { mutableStateOf(false) }
-        TextButton(onClick = { setDecadeMenuExpanded(true) }) {
-            Text("Decade: ${selectedDecade ?: "All"}")
-        }
-        DropdownMenu(
-            expanded = decadeMenuExpanded,
-            onDismissRequest = { setDecadeMenuExpanded(false) }
-        ) {
-            DropdownMenuItem(
-                text = { Text("All") },
-                onClick = {
-                    setDecadeMenuExpanded(false)
-                    onDecadeSelected(null)
-                }
-            )
-            availableDecades.forEach { decade ->
-                DropdownMenuItem(
-                    text = { Text(decade) },
-                    onClick = {
-                        setDecadeMenuExpanded(false)
-                        onDecadeSelected(decade)
-                    }
-                )
-            }
-        }
-    }
-    Spacer(modifier = Modifier.height(4.dp))
     SongsListSection(
         title = if (songsFavoritesOnly) {
             "Favorites (${songsForTab.size})"
@@ -2794,7 +2977,48 @@ private fun SongsTabContent(
         onAddToPlaylist = onAddToPlaylist,
         onShowSongPlaylists = onShowSongPlaylists,
         onToggleFavorite = onToggleFavorite,
-        currentMediaId = currentMediaId
+        currentMediaId = currentMediaId,
+        filters = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterPill(
+                    label = if (songsFavoritesOnly) "Show all songs" else "Favorites only",
+                    onClick = onToggleSongsFavoritesOnly
+                )
+
+                val (decadeMenuExpanded, setDecadeMenuExpanded) = remember { mutableStateOf(false) }
+                Box {
+                    FilterPill(
+                        label = "Decade: ${selectedDecade ?: "All"}",
+                        onClick = { setDecadeMenuExpanded(true) }
+                    )
+                    DropdownMenu(
+                        expanded = decadeMenuExpanded,
+                        onDismissRequest = { setDecadeMenuExpanded(false) }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("All") },
+                            onClick = {
+                                setDecadeMenuExpanded(false)
+                                onDecadeSelected(null)
+                            }
+                        )
+                        availableDecades.forEach { decade ->
+                            DropdownMenuItem(
+                                text = { Text(decade) },
+                                onClick = {
+                                    setDecadeMenuExpanded(false)
+                                    onDecadeSelected(decade)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+        }
     )
 }
 
@@ -2818,9 +3042,11 @@ private fun MainScreenTopBarActions(
     hasScannedFiles: Boolean
 ) {
     if (!isSearchExpanded) {
-        TextButton(onClick = { setIsSearchExpanded(true) }) { Text("Search") }
-        TextButton(onClick = { setMenuExpanded(true) }) {
-            Text("Menu")
+        IconButton(onClick = { setIsSearchExpanded(true) }) {
+            Icon(painterResource(R.drawable.ic_search), contentDescription = "Search")
+        }
+        IconButton(onClick = { setMenuExpanded(true) }) {
+            Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "Menu")
         }
         DropdownMenu(
             expanded = menuExpanded,
@@ -2853,7 +3079,38 @@ private fun MainScreenTopBarActions(
             )
         }
     } else if (searchQuery.isNotEmpty()) {
-        TextButton(onClick = onClearSearch) { Text("Clear") }
+        IconButton(onClick = onClearSearch) {
+            Icon(painterResource(R.drawable.ic_close), contentDescription = "Clear")
+        }
+    }
+}
+
+@Composable
+private fun LibraryTabRow(selectedTab: LibraryTab, onTabSelected: (LibraryTab) -> Unit) {
+    val tabs = LibraryTab.values().toList()
+    ScrollableTabRow(
+        selectedTabIndex = tabs.indexOf(selectedTab),
+        containerColor = MaterialTheme.colorScheme.surface,
+        edgePadding = 0.dp,
+        indicator = { tabPositions ->
+            val index = tabs.indexOf(selectedTab)
+            if (index in tabPositions.indices) {
+                TabRowDefaults.SecondaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(tabPositions[index]),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    ) {
+        tabs.forEach { tab ->
+            Tab(
+                selected = selectedTab == tab,
+                onClick = { onTabSelected(tab) },
+                selectedContentColor = MaterialTheme.colorScheme.primary,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = { Text(tab.label, maxLines = 1) }
+            )
+        }
     }
 }
 
@@ -2910,7 +3167,7 @@ private fun MainScreenContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp)
+                .padding(start = 16.dp, top = 8.dp, end = 16.dp)
         ) {
             if (uiState.scan.isScanning) {
                 CircularProgressIndicator(
@@ -3035,31 +3292,11 @@ private fun MainScreenContent(
             val genreCounts = remember(uiState.scan.scannedFiles, uiState.hiding) {
                 buildGenreCounts(libraryFilesOf(uiState.scan.scannedFiles, uiState.hiding))
             }
-            val tabs = LibraryTab.values().toList()
-            ScrollableTabRow(
-                selectedTabIndex = tabs.indexOf(uiState.library.selectedTab),
-                containerColor = MaterialTheme.colorScheme.surface,
-                edgePadding = 20.dp,
-                indicator = { tabPositions ->
-                    val index = tabs.indexOf(uiState.library.selectedTab)
-                    if (index in tabPositions.indices) {
-                        TabRowDefaults.SecondaryIndicator(
-                            modifier = Modifier.tabIndicatorOffset(tabPositions[index]),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            ) {
-                tabs.forEach { tab ->
-                    Tab(
-                        selected = uiState.library.selectedTab == tab,
-                        onClick = { onTabSelected(tab) },
-                        text = { Text(tab.label, maxLines = 1) }
-                    )
-                }
+            // In landscape the tabs are in the top bar, unless the search field is using it.
+            if (!isShortWideWindow() || isSearchExpanded) {
+                LibraryTabRow(uiState.library.selectedTab, onTabSelected)
+                Spacer(modifier = Modifier.height(12.dp))
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
 
             when (uiState.library.selectedTab) {
                 LibraryTab.Songs -> {
@@ -3205,6 +3442,7 @@ private fun MainScreenContent(
                 LibraryTab.Albums -> {
                     CategoryTabContent(
                         title = "Albums",
+                        categoryIconRes = SharedR.drawable.ic_auto_albums,
                         categories = uiState.library.albums,
                         categoryCounts = albumCounts,
                         isLoading = uiState.library.isMetadataLoading,
@@ -3217,20 +3455,18 @@ private fun MainScreenContent(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 item {
-                                    TextButton(
+                                    FilterPill(
+                                        label = "Sort: Name",
                                         onClick = { onAlbumSortModeChanged(AlbumSortMode.Name) },
                                         enabled = uiState.library.albumSortMode != AlbumSortMode.Name
-                                    ) {
-                                        Text("Sort: Name")
-                                    }
+                                    )
                                 }
                                 item {
-                                    TextButton(
+                                    FilterPill(
+                                        label = "Sort: Date added",
                                         onClick = { onAlbumSortModeChanged(AlbumSortMode.DateAddedDesc) },
                                         enabled = uiState.library.albumSortMode != AlbumSortMode.DateAddedDesc
-                                    ) {
-                                        Text("Sort: Date added")
-                                    }
+                                    )
                                 }
                             }
                         },
@@ -3258,6 +3494,7 @@ private fun MainScreenContent(
                 LibraryTab.Genres -> {
                     CategoryTabContent(
                         title = "Genres",
+                        categoryIconRes = SharedR.drawable.ic_auto_genres,
                         categories = uiState.library.genres,
                         categoryCounts = genreCounts,
                         isLoading = uiState.library.isMetadataLoading,
@@ -3289,6 +3526,7 @@ private fun MainScreenContent(
                 LibraryTab.Artists -> {
                     CategoryTabContent(
                         title = "Artists",
+                        categoryIconRes = SharedR.drawable.ic_auto_artists,
                         categories = uiState.library.artists,
                         categoryCounts = artistCounts,
                         isLoading = uiState.library.isMetadataLoading,
