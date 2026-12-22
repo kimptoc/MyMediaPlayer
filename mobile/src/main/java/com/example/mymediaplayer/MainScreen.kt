@@ -287,6 +287,8 @@ fun MainScreen(
                                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                             )
                         )
+                    } else if (isShortWideWindow()) {
+                        LibraryTabRow(uiState.library.selectedTab, onTabSelected)
                     } else {
                         Text("MyMediaPlayer")
                     }
@@ -1071,13 +1073,15 @@ private fun CategoryTabContent(
     }
     val (selectedLetter, setSelectedLetter) = rememberSaveable(title) { mutableStateOf<String?>(null) }
 
+    // The song list's own header names the open category, so skip its card when height is short.
+    val showCategories = selectedLabel == null || !isShortWideWindow()
     Column {
-        if (headerContent != null) {
+        if (headerContent != null && showCategories) {
             headerContent()
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        CategoryListSection(
+        if (showCategories) CategoryListSection(
             categories = categories,
             categoryCounts = categoryCounts,
             selectedLabel = selectedLabel,
@@ -1089,7 +1093,7 @@ private fun CategoryTabContent(
             onCategorySelected = onCategorySelected
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        if (showCategories) Spacer(modifier = Modifier.height(8.dp))
 
         CategorySongsSection(
             title = title,
@@ -1215,32 +1219,39 @@ private fun CategorySongsSection(
     ) {
         Column {
             if (selectedLabel != null) {
-                TextButton(onClick = onClearCategorySelection) {
-                    Text("Back to all $title")
+                val isShortScreen = isShortWideWindow()
+                val header: @Composable () -> Unit = {
+                    ListHeader(isShortScreen) {
+                        TextButton(onClick = onClearCategorySelection) {
+                            Text("Back to all $title")
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Songs in $selectedLabel",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        PlaybackButtonsRow(
+                            isPlaying = isPlaying,
+                            isPlayingPlaylist = isPlayingPlaylist,
+                            hasNext = hasNext,
+                            hasPrev = hasPrev,
+                            showNavForNonPlaylist = true,
+                            onPlay = onPlay,
+                            onShuffle = onShuffle,
+                            onStop = onStop,
+                            onNext = onNext,
+                            onPrev = onPrev
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
                 }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Songs in $selectedLabel",
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                PlaybackButtonsRow(
-                    isPlaying = isPlaying,
-                    isPlayingPlaylist = isPlayingPlaylist,
-                    hasNext = hasNext,
-                    hasPrev = hasPrev,
-                    showNavForNonPlaylist = true,
-                    onPlay = onPlay,
-                    onShuffle = onShuffle,
-                    onStop = onStop,
-                    onNext = onNext,
-                    onPrev = onPrev
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+                if (!isShortScreen || songs.isEmpty()) header()
                 if (songs.isEmpty()) {
                     Text("No songs in $selectedLabel")
                 } else {
                     LazyColumn {
+                        if (isShortScreen) item { header() }
                         items(songs) { file ->
                             FileCard(
                                 file = file,
@@ -1543,31 +1554,42 @@ private fun SongsListSection(
     enableSelection: Boolean = false,
     selectedUris: Set<String> = emptySet(),
     onSelectionToggle: (MediaFileInfo) -> Unit = {},
-    currentMediaId: String?
+    currentMediaId: String?,
+    filters: @Composable () -> Unit = {}
 ) {
+    val isShortScreen = isShortWideWindow()
     if (songs.isEmpty()) {
+        filters()
         Text("No songs found")
         return
     }
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium
-    )
-    Spacer(modifier = Modifier.height(8.dp))
-    PlaybackButtonsRow(
-        isPlaying = isPlaying,
-        isPlayingPlaylist = isPlayingPlaylist,
-        hasNext = hasNext,
-        hasPrev = hasPrev,
-        showNavForNonPlaylist = true,
-        onPlay = onPlay,
-        onShuffle = onShuffle,
-        onStop = onStop,
-        onNext = onNext,
-        onPrev = onPrev
-    )
-    Spacer(modifier = Modifier.height(8.dp))
+    val header: @Composable () -> Unit = {
+        ListHeader(isShortScreen) {
+            filters()
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            PlaybackButtonsRow(
+                isPlaying = isPlaying,
+                isPlayingPlaylist = isPlayingPlaylist,
+                hasNext = hasNext,
+                hasPrev = hasPrev,
+                showNavForNonPlaylist = true,
+                onPlay = onPlay,
+                onShuffle = onShuffle,
+                onStop = onStop,
+                onNext = onNext,
+                onPrev = onPrev
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+    if (!isShortScreen) header()
     LazyColumn {
+        // Scrolls away with the songs when there is little height.
+        if (isShortScreen) item { header() }
         items(songs) { file ->
             FileCard(
                 file = file,
@@ -1822,48 +1844,52 @@ private fun PlaylistDetails(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column {
-            PlaylistHeader(
-                selectedPlaylist = selectedPlaylist,
-                playlistSongs = playlistSongs,
-                isEditing = isEditing,
-                editableSongs = editableSongs,
-                dedupeOnSave = dedupeOnSave,
-                hasUnsavedChanges = hasUnsavedChanges,
-                onClearPlaylistSelection = onClearPlaylistSelection,
-                setPendingClearSelection = setPendingClearSelection,
-                setShowDiscardChangesDialog = setShowDiscardChangesDialog,
-                setIsEditing = setIsEditing,
-                setEditableSongs = setEditableSongs,
-                setDraggingIndex = setDraggingIndex,
-                setDraggingOffsetY = { draggingOffsetY = it },
-                setDedupeOnSave = setDedupeOnSave,
-                setEditSearchQuery = setEditSearchQuery,
-                onSavePlaylistEdits = onSavePlaylistEdits
-            )
+            val selectedPlaylistTitle = selectedPlaylist.displayName.removeSuffix(".m3u")
+            val isSelectedPlaylistActive = isPlayingPlaylist &&
+                queueTitle?.trim()?.equals(selectedPlaylistTitle, ignoreCase = true) == true
 
-            Spacer(modifier = Modifier.height(8.dp))
+            ListHeader(isShortWideWindow()) {
+                PlaylistHeader(
+                    selectedPlaylist = selectedPlaylist,
+                    playlistSongs = playlistSongs,
+                    isEditing = isEditing,
+                    editableSongs = editableSongs,
+                    dedupeOnSave = dedupeOnSave,
+                    hasUnsavedChanges = hasUnsavedChanges,
+                    onClearPlaylistSelection = onClearPlaylistSelection,
+                    setPendingClearSelection = setPendingClearSelection,
+                    setShowDiscardChangesDialog = setShowDiscardChangesDialog,
+                    setIsEditing = setIsEditing,
+                    setEditableSongs = setEditableSongs,
+                    setDraggingIndex = setDraggingIndex,
+                    setDraggingOffsetY = { draggingOffsetY = it },
+                    setDedupeOnSave = setDedupeOnSave,
+                    setEditSearchQuery = setEditSearchQuery,
+                    onSavePlaylistEdits = onSavePlaylistEdits
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                if (!isLoading) {
+                    PlaybackButtonsRow(
+                        isPlaying = isPlaying && isSelectedPlaylistActive,
+                        isPlayingPlaylist = isSelectedPlaylistActive,
+                        hasNext = hasNext,
+                        hasPrev = hasPrev,
+                        showShuffleWhenPlaying = true,
+                        onPlay = { onPlayPlaylist(selectedPlaylist) },
+                        onShuffle = { onShufflePlaylistSongs(selectedPlaylist, playlistSongs) },
+                        onStop = onStop,
+                        onNext = onNext,
+                        onPrev = onPrev
+                    )
+                }
+            }
 
             if (isLoading) {
                 CircularProgressIndicator()
                 return@Column
             }
-
-            val selectedPlaylistTitle = selectedPlaylist.displayName.removeSuffix(".m3u")
-            val isSelectedPlaylistActive = isPlayingPlaylist &&
-                queueTitle?.trim()?.equals(selectedPlaylistTitle, ignoreCase = true) == true
-
-            PlaybackButtonsRow(
-                isPlaying = isPlaying && isSelectedPlaylistActive,
-                isPlayingPlaylist = isSelectedPlaylistActive,
-                hasNext = hasNext,
-                hasPrev = hasPrev,
-                showShuffleWhenPlaying = true,
-                onPlay = { onPlayPlaylist(selectedPlaylist) },
-                onShuffle = { onShufflePlaylistSongs(selectedPlaylist, playlistSongs) },
-                onStop = onStop,
-                onNext = onNext,
-                onPrev = onPrev
-            )
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -2439,9 +2465,7 @@ fun ExpandedNowPlayingDialog(
 
     // A phone on its side is too short for one column, so the controls go beside the track details.
     // Portrait split-screen is short too, but too narrow for two columns, so it scrolls instead.
-    val isShortScreen = LocalConfiguration.current.run {
-        screenHeightDp < SHORT_SCREEN_HEIGHT_DP && screenWidthDp >= TWO_COLUMN_MIN_WIDTH_DP
-    }
+    val isShortScreen = isShortWideWindow()
     val trackDetails: @Composable ColumnScope.() -> Unit = {
         if (artwork != null) {
             Image(
@@ -2597,9 +2621,27 @@ fun ExpandedNowPlayingDialog(
     )
 }
 
-/** Below this height, Now Playing is laid out in two columns if the window is wide enough. */
 private const val SHORT_SCREEN_HEIGHT_DP = 480
-private const val TWO_COLUMN_MIN_WIDTH_DP = 600
+private const val WIDE_SCREEN_MIN_WIDTH_DP = 600
+
+/** A phone on its side: too short to stack everything, but wide enough to put things side by side. */
+@Composable
+private fun isShortWideWindow(): Boolean = LocalConfiguration.current.run {
+    screenHeightDp < SHORT_SCREEN_HEIGHT_DP && screenWidthDp >= WIDE_SCREEN_MIN_WIDTH_DP
+}
+
+/** What sits above a song list: stacked normally, side by side on a phone on its side. */
+@Composable
+private fun ListHeader(isShortScreen: Boolean, content: @Composable () -> Unit) {
+    if (isShortScreen) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) { content() }
+    } else {
+        Column { content() }
+    }
+}
 
 @Composable
 private fun SkipButton(iconRes: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
@@ -2766,6 +2808,25 @@ fun FileCard(
         }
     )
 
+    val isShortScreen = isShortWideWindow()
+    val actions: @Composable () -> Unit = {
+        if (onAddToPlaylist != null) {
+            TextButton(onClick = onAddToPlaylist, colors = actionColors) {
+                Text("Add")
+            }
+        }
+        if (onShowSongPlaylists != null) {
+            TextButton(onClick = onShowSongPlaylists, colors = actionColors) {
+                Text("Lists")
+            }
+        }
+        if (onRemoveFromPlaylist != null) {
+            TextButton(onClick = onRemoveFromPlaylist) {
+                Text("Remove", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -2811,6 +2872,7 @@ fun FileCard(
                         )
                     }
                 }
+                if (isShortScreen) actions()
                 if (isSelectionEnabled && onSelectionToggle != null) {
                     Checkbox(
                         checked = isSelected,
@@ -2829,27 +2891,13 @@ fun FileCard(
                     }
                 }
             }
-            if (onAddToPlaylist != null || onRemoveFromPlaylist != null || onShowSongPlaylists != null) {
+            if (!isShortScreen && (onAddToPlaylist != null || onRemoveFromPlaylist != null || onShowSongPlaylists != null)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (onAddToPlaylist != null) {
-                        TextButton(onClick = onAddToPlaylist, colors = actionColors) {
-                            Text("Add")
-                        }
-                    }
-                    if (onShowSongPlaylists != null) {
-                        TextButton(onClick = onShowSongPlaylists, colors = actionColors) {
-                            Text("Lists")
-                        }
-                    }
-                    if (onRemoveFromPlaylist != null) {
-                        TextButton(onClick = onRemoveFromPlaylist) {
-                            Text("Remove", color = MaterialTheme.colorScheme.error)
-                        }
-                    }
+                    actions()
                 }
             }
         }
@@ -2908,46 +2956,6 @@ private fun SongsTabContent(
         }
     }
 
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        FilterPill(
-            label = if (songsFavoritesOnly) "Show all songs" else "Favorites only",
-            onClick = onToggleSongsFavoritesOnly
-        )
-
-        val (decadeMenuExpanded, setDecadeMenuExpanded) = remember { mutableStateOf(false) }
-        Box {
-            FilterPill(
-                label = "Decade: ${selectedDecade ?: "All"}",
-                onClick = { setDecadeMenuExpanded(true) }
-            )
-            DropdownMenu(
-                expanded = decadeMenuExpanded,
-                onDismissRequest = { setDecadeMenuExpanded(false) }
-            ) {
-                DropdownMenuItem(
-                    text = { Text("All") },
-                    onClick = {
-                        setDecadeMenuExpanded(false)
-                        onDecadeSelected(null)
-                    }
-                )
-                availableDecades.forEach { decade ->
-                    DropdownMenuItem(
-                        text = { Text(decade) },
-                        onClick = {
-                            setDecadeMenuExpanded(false)
-                            onDecadeSelected(decade)
-                        }
-                    )
-                }
-            }
-        }
-    }
-    Spacer(modifier = Modifier.height(4.dp))
     SongsListSection(
         title = if (songsFavoritesOnly) {
             "Favorites (${songsForTab.size})"
@@ -2969,7 +2977,48 @@ private fun SongsTabContent(
         onAddToPlaylist = onAddToPlaylist,
         onShowSongPlaylists = onShowSongPlaylists,
         onToggleFavorite = onToggleFavorite,
-        currentMediaId = currentMediaId
+        currentMediaId = currentMediaId,
+        filters = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterPill(
+                    label = if (songsFavoritesOnly) "Show all songs" else "Favorites only",
+                    onClick = onToggleSongsFavoritesOnly
+                )
+
+                val (decadeMenuExpanded, setDecadeMenuExpanded) = remember { mutableStateOf(false) }
+                Box {
+                    FilterPill(
+                        label = "Decade: ${selectedDecade ?: "All"}",
+                        onClick = { setDecadeMenuExpanded(true) }
+                    )
+                    DropdownMenu(
+                        expanded = decadeMenuExpanded,
+                        onDismissRequest = { setDecadeMenuExpanded(false) }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("All") },
+                            onClick = {
+                                setDecadeMenuExpanded(false)
+                                onDecadeSelected(null)
+                            }
+                        )
+                        availableDecades.forEach { decade ->
+                            DropdownMenuItem(
+                                text = { Text(decade) },
+                                onClick = {
+                                    setDecadeMenuExpanded(false)
+                                    onDecadeSelected(decade)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+        }
     )
 }
 
@@ -3032,6 +3081,35 @@ private fun MainScreenTopBarActions(
     } else if (searchQuery.isNotEmpty()) {
         IconButton(onClick = onClearSearch) {
             Icon(painterResource(R.drawable.ic_close), contentDescription = "Clear")
+        }
+    }
+}
+
+@Composable
+private fun LibraryTabRow(selectedTab: LibraryTab, onTabSelected: (LibraryTab) -> Unit) {
+    val tabs = LibraryTab.values().toList()
+    ScrollableTabRow(
+        selectedTabIndex = tabs.indexOf(selectedTab),
+        containerColor = MaterialTheme.colorScheme.surface,
+        edgePadding = 0.dp,
+        indicator = { tabPositions ->
+            val index = tabs.indexOf(selectedTab)
+            if (index in tabPositions.indices) {
+                TabRowDefaults.SecondaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(tabPositions[index]),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    ) {
+        tabs.forEach { tab ->
+            Tab(
+                selected = selectedTab == tab,
+                onClick = { onTabSelected(tab) },
+                selectedContentColor = MaterialTheme.colorScheme.primary,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = { Text(tab.label, maxLines = 1) }
+            )
         }
     }
 }
@@ -3214,33 +3292,11 @@ private fun MainScreenContent(
             val genreCounts = remember(uiState.scan.scannedFiles, uiState.hiding) {
                 buildGenreCounts(libraryFilesOf(uiState.scan.scannedFiles, uiState.hiding))
             }
-            val tabs = LibraryTab.values().toList()
-            ScrollableTabRow(
-                selectedTabIndex = tabs.indexOf(uiState.library.selectedTab),
-                containerColor = MaterialTheme.colorScheme.surface,
-                edgePadding = 0.dp,
-                indicator = { tabPositions ->
-                    val index = tabs.indexOf(uiState.library.selectedTab)
-                    if (index in tabPositions.indices) {
-                        TabRowDefaults.SecondaryIndicator(
-                            modifier = Modifier.tabIndicatorOffset(tabPositions[index]),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            ) {
-                tabs.forEach { tab ->
-                    Tab(
-                        selected = uiState.library.selectedTab == tab,
-                        onClick = { onTabSelected(tab) },
-                        selectedContentColor = MaterialTheme.colorScheme.primary,
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        text = { Text(tab.label, maxLines = 1) }
-                    )
-                }
+            // In landscape the tabs are in the top bar, unless the search field is using it.
+            if (!isShortWideWindow() || isSearchExpanded) {
+                LibraryTabRow(uiState.library.selectedTab, onTabSelected)
+                Spacer(modifier = Modifier.height(12.dp))
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
 
             when (uiState.library.selectedTab) {
                 LibraryTab.Songs -> {
