@@ -1181,7 +1181,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             )
             putInt(
                 MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_BROWSABLE,
-                MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_LIST_ITEM
+                MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
             )
             putInt(
                 MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_PLAYABLE,
@@ -1246,7 +1246,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         lastSearchQuery = trimmed
         lastSearchResults = matches
         recordSearchQuery(trimmed)
-        val songIconUri = resourceIconUri(R.drawable.ic_car_song)
+        val songIconUri = CarIcon.TRACK.uri(this)
         val items = matches.map { fileInfo ->
             val description = MediaDescriptionCompat.Builder()
                 .setMediaId(fileInfo.uriString)
@@ -1319,7 +1319,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             return buildSongListItems(
                 tracks,
                 SMART_PLAYLIST_PREFIX + Uri.encode(smartId),
-                resourceIconUri(R.drawable.ic_car_song)
+                CarIcon.TRACK.uri(this)
             )
     }
 
@@ -1330,14 +1330,14 @@ class MyMusicService : MediaBrowserServiceCompat() {
             // re-link stale entries; songs tapped here then carry the corrected URIs.
             // Browse stays read-only: playing the playlist saves the fix.
             val songs = readPlaylistTracks(playlistUri, persist = false)
-            val songIconUri = resourceIconUri(R.drawable.ic_car_song)
+            val songIconUri = CarIcon.TRACK.uri(this)
             return buildSongListItems(songs, PLAYLIST_SHORT_PREFIX + shortId, songIconUri)
     }
 
     private fun buildMediaItemsForAlbum(parentId: String): List<MediaItem> {
             ensureMetadataIndexes()
             val album = Uri.decode(parentId.removePrefix(ALBUM_PREFIX))
-            return buildSongListItems(mediaCacheService.songsForAlbum(album), ALBUM_PREFIX + Uri.encode(album), resourceIconUri(R.drawable.ic_car_song))
+            return buildSongListItems(mediaCacheService.songsForAlbum(album), ALBUM_PREFIX + Uri.encode(album), CarIcon.TRACK.uri(this))
     }
 
     private fun buildMediaItemsForGenre(parentId: String): List<MediaItem> {
@@ -1351,7 +1351,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                     GENRE_SONG_LETTER_PREFIX + Uri.encode(genre) + ":"
                 )
             }
-            return buildSongListItems(songs, GENRE_PREFIX + Uri.encode(genre), resourceIconUri(R.drawable.ic_car_song))
+            return buildSongListItems(songs, GENRE_PREFIX + Uri.encode(genre), CarIcon.TRACK.uri(this))
     }
 
     private fun buildMediaItemsForGenreSongLetter(parentId: String): List<MediaItem> {
@@ -1370,7 +1370,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     private fun buildMediaItemsForArtist(parentId: String): List<MediaItem> {
             ensureMetadataIndexes()
             val artist = Uri.decode(parentId.removePrefix(ARTIST_PREFIX))
-            return buildSongListItems(mediaCacheService.songsForArtist(artist), ARTIST_PREFIX + Uri.encode(artist), resourceIconUri(R.drawable.ic_car_song))
+            return buildSongListItems(mediaCacheService.songsForArtist(artist), ARTIST_PREFIX + Uri.encode(artist), CarIcon.TRACK.uri(this))
     }
 
     private fun buildMediaItemsForArtistLetter(parentId: String): List<MediaItem> {
@@ -1380,7 +1380,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 filterByLetter(mediaCacheService.artists(), letter),
                 ARTIST_PREFIX,
                 buildArtistCounts(mediaCacheService.cachedMusicFiles),
-                resourceIconUri(R.drawable.ic_car_artists)
+                CarIcon.ARTISTS.uri(this)
             )
     }
 
@@ -1395,7 +1395,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                     DECADE_SONG_LETTER_PREFIX + Uri.encode(decade) + ":"
                 )
             }
-            return buildSongListItems(songs, DECADE_PREFIX + Uri.encode(decade), resourceIconUri(R.drawable.ic_car_song))
+            return buildSongListItems(songs, DECADE_PREFIX + Uri.encode(decade), CarIcon.TRACK.uri(this))
     }
 
     private fun buildMediaItemsForDecadeSongLetter(parentId: String): List<MediaItem> {
@@ -1417,7 +1417,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             return buildCategoryListItems(
                 filterByLetter(mediaCacheService.genres(), letter),
                 GENRE_PREFIX,
-                iconUri = resourceIconUri(R.drawable.ic_car_genres)
+                iconUri = CarIcon.GENRES.uri(this)
             )
     }
 
@@ -1456,7 +1456,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                     .setExtras(
                         bundleOfContentStyle(
                             MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_BROWSABLE,
-                            MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_GRID_ITEM
+                            MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
                         )
                     )
                     .build(),
@@ -1501,7 +1501,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                     MediaDescriptionCompat.Builder()
                         .setMediaId(SONGS_ALL_ID)
                         .setTitle("Browse All Songs")
-                        .setIconUri(resourceIconUri(R.drawable.ic_car_song))
+                        .setIconUri(CarIcon.SONGS.uri(this))
                         .build(),
                     MediaItem.FLAG_BROWSABLE
                 )
@@ -1515,7 +1515,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         return buildCategoryListItems(
             buildLetterBuckets(titles),
             SONG_LETTER_PREFIX,
-            iconUri = resourceIconUri(R.drawable.ic_car_song)
+            iconUri = CarIcon.SONGS.uri(this)
         )
     }
 
@@ -1524,7 +1524,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             val description = MediaDescriptionCompat.Builder()
                 .setMediaId(entry.mediaId)
                 .setTitle(entry.title)
-                .setIconUri(resourceIconUri(R.drawable.ic_car_playlists))
+                .setIconUri(CarIcon.PLAYLISTS.uri(this))
                 .build()
             MediaItem(description, MediaItem.FLAG_BROWSABLE)
         }
@@ -1536,7 +1536,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             mediaCacheService.albums(),
             ALBUM_PREFIX,
             buildAlbumCounts(mediaCacheService.cachedMusicFiles),
-            resourceIconUri(R.drawable.ic_car_albums)
+            CarIcon.ALBUMS.uri(this)
         )
     }
 
@@ -1546,7 +1546,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             mediaCacheService.genres(),
             GENRE_PREFIX,
             buildGenreCounts(mediaCacheService.cachedFiles.filterNot(mediaCacheService::isHiddenFromLibrary)),
-            resourceIconUri(R.drawable.ic_car_genres)
+            CarIcon.GENRES.uri(this)
         )
     }
 
@@ -1555,7 +1555,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         return buildCategoryListItems(
             buildLetterBuckets(mediaCacheService.artists()),
             ARTIST_LETTER_PREFIX,
-            iconUri = resourceIconUri(R.drawable.ic_car_artists)
+            iconUri = CarIcon.ARTISTS.uri(this)
         )
     }
 
@@ -1565,7 +1565,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             mediaCacheService.decades(),
             DECADE_PREFIX,
             buildDecadeCounts(mediaCacheService.cachedMusicFiles),
-            resourceIconUri(R.drawable.ic_car_decades)
+            CarIcon.DECADES.uri(this)
         )
     }
 
@@ -1588,7 +1588,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                     .setMediaId(SEARCH_QUERY_PREFIX + Uri.encode(query))
                     .setTitle(query)
                     .setSubtitle("Recent search")
-                    .setIconUri(resourceIconUri(R.drawable.ic_car_song))
+                    .setIconUri(CarIcon.SONGS.uri(this))
                     .build(),
                 MediaItem.FLAG_BROWSABLE
             )
@@ -1611,7 +1611,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             )
         }
         return buildPlayAllShuffleItems(SEARCH_QUERY_PREFIX + Uri.encode(query)) +
-            buildSongItems(matches, resourceIconUri(R.drawable.ic_car_song))
+            buildSongItems(matches, CarIcon.TRACK.uri(this))
     }
     internal fun buildMediaItems(parentId: String): List<MediaItem> {
         val start = SystemClock.elapsedRealtime()
@@ -1817,7 +1817,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             buildSongLetterBuckets(songs),
             bucketPrefix,
             buildSongLetterCounts(songs),
-            resourceIconUri(R.drawable.ic_car_song)
+            CarIcon.SONGS.uri(this)
         )
     }
 
@@ -1826,7 +1826,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         songs: List<MediaFileInfo>
     ): List<MediaItem> {
         return buildPlayAllShuffleItems(listKey) +
-            buildSongItems(songs, resourceIconUri(R.drawable.ic_car_song))
+            buildSongItems(songs, CarIcon.TRACK.uri(this))
     }
 
     @VisibleForTesting
@@ -4251,7 +4251,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         val childListExtras = Bundle().apply {
             putInt(
                 MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_BROWSABLE,
-                MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_LIST_ITEM
+                MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
             )
             putInt(
                 MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_PLAYABLE,
@@ -4272,7 +4272,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                     mediaId = PLAYLISTS_ID,
                     title = "Playlists",
                     subtitle = playlistSubtitle,
-                    iconResId = R.drawable.ic_car_playlists,
+                    icon = CarIcon.PLAYLISTS,
                     extras = childListExtras
                 )
             )
@@ -4290,7 +4290,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                     mediaId = GENRES_ID,
                     title = "Genres",
                     subtitle = "$genreCount genre${if (genreCount != 1) "s" else ""}",
-                    iconResId = R.drawable.ic_car_genres,
+                    icon = CarIcon.GENRES,
                     extras = childListExtras
                 )
             )
@@ -4301,7 +4301,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                         mediaId = DECADES_ID,
                         title = "Decades",
                         subtitle = "$decadeCount decade${if (decadeCount != 1) "s" else ""}",
-                        iconResId = R.drawable.ic_car_decades,
+                        icon = CarIcon.DECADES,
                         extras = childListExtras
                     )
                 )
@@ -4311,7 +4311,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                     mediaId = ALBUMS_ID,
                     title = "Albums",
                     subtitle = "$albumCount album${if (albumCount != 1) "s" else ""}",
-                    iconResId = R.drawable.ic_car_albums,
+                    icon = CarIcon.ALBUMS,
                     extras = childListExtras
                 )
             )
@@ -4320,7 +4320,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                     mediaId = ARTISTS_ID,
                     title = "Artists",
                     subtitle = "$artistCount artist${if (artistCount != 1) "s" else ""}",
-                    iconResId = R.drawable.ic_car_artists,
+                    icon = CarIcon.ARTISTS,
                     extras = childListExtras
                 )
             )
@@ -4329,7 +4329,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                     mediaId = SONGS_ID,
                     title = "Songs",
                     subtitle = "$songCount song${if (songCount != 1) "s" else ""}",
-                    iconResId = R.drawable.ic_car_song,
+                    icon = CarIcon.SONGS,
                     extras = childListExtras
                 )
             )
@@ -4341,7 +4341,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         mediaId: String,
         title: String,
         subtitle: String,
-        iconResId: Int,
+        icon: CarIcon,
         extras: Bundle
     ): MediaItem {
         return MediaItem(
@@ -4349,7 +4349,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 .setMediaId(mediaId)
                 .setTitle(title)
                 .setSubtitle(subtitle)
-                .setIconUri(resourceIconUri(iconResId))
+                .setIconUri(icon.uri(this))
                 .setExtras(extras)
                 .build(),
             MediaItem.FLAG_BROWSABLE
@@ -4442,7 +4442,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             .setMediaId(RECENT_ITEM_PREFIX + track.uriString)
             .setTitle(title)
             .setSubtitle(track.artist)
-            .setIconUri(resourceIconUri(R.drawable.ic_car_song))
+            .setIconUri(CarIcon.TRACK.uri(this))
             .build()
         return listOf(MediaItem(description, MediaItem.FLAG_PLAYABLE))
     }
@@ -4642,9 +4642,6 @@ class MyMusicService : MediaBrowserServiceCompat() {
         mediaPlayer?.setVolume(1.0f, 1.0f)
         isDuckedForFocusLoss = false
     }
-
-    private fun resourceIconUri(drawableResId: Int): Uri =
-        Uri.parse("android.resource://$packageName/$drawableResId")
 
     private fun bundleOfContentStyle(key: String, value: Int): Bundle =
         Bundle().apply { putInt(key, value) }

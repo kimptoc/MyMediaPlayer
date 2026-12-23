@@ -40,6 +40,11 @@ android {
     buildFeatures {
         compose = true
     }
+
+    testOptions {
+        // CarIconProviderTest needs the merged manifest and drawables.
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {

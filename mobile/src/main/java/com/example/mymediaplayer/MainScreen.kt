@@ -2357,7 +2357,7 @@ fun PlaybackBar(
                         .clip(MaterialTheme.shapes.small)
                 )
             } else {
-                RowTile(R.drawable.ic_song_tile)
+                RowTile(SharedR.drawable.ic_song_tile)
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -2837,7 +2837,7 @@ fun FileCard(
     ) {
         Column(modifier = Modifier.padding(start = 12.dp, top = 8.dp, end = 4.dp, bottom = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RowTile(R.drawable.ic_song_tile)
+                RowTile(SharedR.drawable.ic_song_tile)
                 Column(
                     modifier = Modifier
                         .weight(1f)

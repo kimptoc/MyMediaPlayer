@@ -3,6 +3,7 @@ package com.example.mymediaplayer.shared
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.support.v4.media.session.PlaybackStateCompat
+import androidx.media.utils.MediaConstants
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -409,9 +410,9 @@ class MyMusicServiceTest {
         assertTrue(entries[3].mediaId.startsWith("smart_playlist:"))
     }
 
-    /** Android Auto paints browse icons one flat colour, so tiles with a filled background show as blank squares. */
+    /** Served as pictures: Android Auto paints drawable resources one flat colour. */
     @Test
-    fun buildHomeItems_useTheSymbolOnlyCarIcons() {
+    fun buildHomeItems_useTheColouredCarTiles() {
         val service = Robolectric.buildService(MyMusicService::class.java).get()
         service.mediaCacheService.addFile(
             MediaFileInfo(
@@ -423,24 +424,24 @@ class MyMusicServiceTest {
             )
         )
 
-        val icons = service.buildHomeItems().map { it.description.iconUri!!.lastPathSegment!!.toInt() }
+        val icons = service.buildHomeItems().map { it.description.iconUri }
 
         assertEquals(
             listOf(
-                R.drawable.ic_car_playlists,
-                R.drawable.ic_car_genres,
-                R.drawable.ic_car_decades,
-                R.drawable.ic_car_albums,
-                R.drawable.ic_car_artists,
-                R.drawable.ic_car_song
-            ),
+                CarIcon.PLAYLISTS,
+                CarIcon.GENRES,
+                CarIcon.DECADES,
+                CarIcon.ALBUMS,
+                CarIcon.ARTISTS,
+                CarIcon.SONGS
+            ).map { it.uri(service) },
             icons
         )
     }
 
-    /** Opens every list reachable from the home screen, plus a search, so no list can go back to coloured tiles. */
+    /** Opens every list reachable from the home screen, plus a search, so no list can go back to drawable resources. */
     @Test
-    fun everyBrowseList_usesTheSymbolOnlyCarIcons() {
+    fun everyBrowseList_usesTheColouredCarTiles() {
         val service = Robolectric.buildService(MyMusicService::class.java).get()
         // Enough Rock songs to be split into letters, and a few Jazz ones that are listed directly.
         repeat(600) { n ->
@@ -458,25 +459,36 @@ class MyMusicServiceTest {
                 )
             )
         }
-        val carIcons = setOf(
-            R.drawable.ic_car_playlists,
-            R.drawable.ic_car_genres,
-            R.drawable.ic_car_decades,
-            R.drawable.ic_car_albums,
-            R.drawable.ic_car_artists,
-            R.drawable.ic_car_song
-        )
+        val carIcons = CarIcon.entries.map { it.uri(service) }.toSet()
 
         val opened = mutableSetOf<String>()
         val songsSeenIn = mutableSetOf<String>()
-        val toOpen = ArrayDeque(listOf(MyMusicService.HOME_ID, "search_query:Song"))
+        val toOpen = ArrayDeque(listOf(MyMusicService.ROOT_ID, "search_query:Song"))
         while (toOpen.isNotEmpty()) {
             val parentId = toOpen.removeFirst()
             if (!opened.add(parentId)) continue
             service.buildMediaItems(parentId).forEach { item ->
                 item.description.iconUri?.let { icon ->
-                    assertTrue("$parentId > ${item.mediaId}", icon.lastPathSegment!!.toInt() in carIcons)
-                    if (item.isPlayable) songsSeenIn += parentId.substringBefore(':')
+                    assertTrue("$parentId > ${item.mediaId}", icon in carIcons)
+                    if (item.isPlayable) {
+                        assertEquals(CarIcon.TRACK.uri(service), icon)
+                        songsSeenIn += parentId.substringBefore(':')
+                    }
+                }
+                // Android Auto expects tintable drawables in the category styles.
+                item.description.extras?.let { extras ->
+                    listOf(
+                        MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_BROWSABLE,
+                        MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_PLAYABLE
+                    ).filter(extras::containsKey).forEach { key ->
+                        assertTrue(
+                            "$parentId > ${item.mediaId}",
+                            extras.getInt(key) in setOf(
+                                MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
+                                MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
+                            )
+                        )
+                    }
                 }
                 if (item.isBrowsable) toOpen += item.mediaId!!
             }
