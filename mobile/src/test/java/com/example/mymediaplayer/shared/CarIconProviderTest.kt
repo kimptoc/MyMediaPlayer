@@ -46,7 +46,8 @@ class CarIconProviderTest {
         "worship" to "#6D4C41"
     )
 
-    private fun uri(icon: String): Uri = Uri.parse("content://${context.packageName}.caricons/$icon")
+    // With the version that the browse lists add, so Android Auto fetches new artwork after an update.
+    private fun uri(icon: String): Uri = Uri.parse("content://${context.packageName}.caricons/$icon?v=1")
 
     // Through the resolver, so the authority in the manifest is checked too.
     private fun load(icon: String): Bitmap =

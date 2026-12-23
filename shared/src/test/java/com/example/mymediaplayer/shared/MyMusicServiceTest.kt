@@ -465,6 +465,15 @@ class MyMusicServiceTest {
         )
     }
 
+    @Test
+    fun carIconAddress_carriesTheInstallTime() {
+        val service = Robolectric.buildService(MyMusicService::class.java).get()
+        val installed = service.packageManager.getPackageInfo(service.packageName, 0).lastUpdateTime
+        CarIcon.entries.forEach { icon ->
+            assertEquals(icon.path, installed.toString(), icon.uri(service).getQueryParameter("v"))
+        }
+    }
+
     /** Opens every list reachable from the home screen, plus a search, so no list can go back to drawable resources. */
     @Test
     fun everyBrowseList_usesTheColouredCarTiles() {

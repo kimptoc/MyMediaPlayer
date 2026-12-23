@@ -35,7 +35,19 @@ internal enum class CarIcon(val path: String, @DrawableRes val drawableResId: In
         .scheme("content")
         .authority(context.packageName + ".caricons")
         .appendPath(path)
+        // Android Auto keeps a copy of each picture by its address, even after an app update.
+        .appendQueryParameter("v", installedAt(context).toString())
         .build()
+
+    private companion object {
+        @Volatile
+        private var installedAtMs: Long? = null
+
+        /** When this version of the app was installed. An update restarts the app, so it's read once. */
+        fun installedAt(context: Context): Long = installedAtMs
+            ?: context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+                .also { installedAtMs = it }
+    }
 }
 
 /** The tile for an auto playlist, given its ID without the phone's or the car's prefix. */
