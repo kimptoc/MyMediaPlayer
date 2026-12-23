@@ -11,6 +11,7 @@ import com.example.mymediaplayer.shared.isChristmasMusic
 import com.example.mymediaplayer.shared.isWorshipMusic
 import com.example.mymediaplayer.shared.MediaCacheService
 import com.example.mymediaplayer.shared.MediaFileInfo
+import com.example.mymediaplayer.shared.MyMusicService
 import com.example.mymediaplayer.shared.PlaylistInfo
 import com.example.mymediaplayer.shared.ScanContext
 import com.example.mymediaplayer.shared.PlaylistService
@@ -141,13 +142,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private const val KEY_SEARCH_HISTORY = "search_history"
         private const val MAX_SEARCH_HISTORY = 10
         const val SMART_PREFIX = "smart:"
-        const val SMART_FAVORITES = "${SMART_PREFIX}favorites"
-        const val SMART_FLAGGED = "${SMART_PREFIX}flagged"
-        const val SMART_RECENTLY_ADDED = "${SMART_PREFIX}recently_added"
-        const val SMART_MOST_PLAYED = "${SMART_PREFIX}most_played"
-        const val SMART_NOT_HEARD_RECENTLY = "${SMART_PREFIX}not_heard_recently"
-        const val SMART_CHRISTMAS = "${SMART_PREFIX}christmas"
-        const val SMART_WORSHIP = "${SMART_PREFIX}worship"
+        const val SMART_FAVORITES = SMART_PREFIX + MyMusicService.SMART_PLAYLIST_FAVORITES
+        const val SMART_FLAGGED = SMART_PREFIX + MyMusicService.SMART_PLAYLIST_FLAGGED
+        const val SMART_RECENTLY_ADDED = SMART_PREFIX + MyMusicService.SMART_PLAYLIST_RECENTLY_ADDED
+        const val SMART_MOST_PLAYED = SMART_PREFIX + MyMusicService.SMART_PLAYLIST_MOST_PLAYED
+        const val SMART_NOT_HEARD_RECENTLY = SMART_PREFIX + MyMusicService.SMART_PLAYLIST_NOT_HEARD_RECENTLY
+        const val SMART_CHRISTMAS = SMART_PREFIX + MyMusicService.SMART_PLAYLIST_CHRISTMAS
+        const val SMART_WORSHIP = SMART_PREFIX + MyMusicService.SMART_PLAYLIST_WORSHIP
 
         fun buildScanCacheKey(treeUri: Uri, maxFiles: Int, deepScan: Boolean): String =
             "${treeUri}|$maxFiles|deep=$deepScan"

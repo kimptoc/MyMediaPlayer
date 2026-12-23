@@ -87,7 +87,6 @@ class MainActivity : ComponentActivity() {
         private const val ACTION_REFRESH_LIBRARY = "REFRESH_LIBRARY"
         private const val ACTION_SET_PLAYLISTS = "SET_PLAYLISTS"
         private const val ACTION_SHUFFLE_PREFIX = "action:shuffle:"
-        private const val SMART_PLAYLIST_PREFIX = "smart_playlist:"
         private const val PLAYLIST_SHORT_PREFIX = "pl:"
         private const val ACTION_SET_TRACK_VOICE_INTRO = "SET_TRACK_VOICE_INTRO"
         private const val ACTION_SET_TRACK_VOICE_OUTRO = "SET_TRACK_VOICE_OUTRO"
@@ -1198,7 +1197,7 @@ class MainActivity : ComponentActivity() {
     private fun getPlaylistMediaId(uriString: String): String {
         return if (uriString.startsWith(MainViewModel.SMART_PREFIX)) {
             val smartId = uriString.removePrefix(MainViewModel.SMART_PREFIX)
-            SMART_PLAYLIST_PREFIX + Uri.encode(smartId)
+            MyMusicService.SMART_PLAYLIST_PREFIX + Uri.encode(smartId)
         } else {
             "playlist:" + playlistShortId(uriString)
         }
@@ -1207,7 +1206,7 @@ class MainActivity : ComponentActivity() {
     private fun getPlaylistShuffleMediaId(uriString: String): String {
         val listKey = if (uriString.startsWith(MainViewModel.SMART_PREFIX)) {
             val smartId = uriString.removePrefix(MainViewModel.SMART_PREFIX)
-            SMART_PLAYLIST_PREFIX + Uri.encode(smartId)
+            MyMusicService.SMART_PLAYLIST_PREFIX + Uri.encode(smartId)
         } else {
             PLAYLIST_SHORT_PREFIX + playlistShortId(uriString)
         }
