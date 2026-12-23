@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.io.FileNotFoundException
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -54,10 +55,26 @@ class CarIconProviderTest {
         }
     }
 
+    // The category tiles darken slightly from their colour at the top edge, hence the small tolerance there.
     @Test
     fun tiles_keepTheirBackgroundColour() {
         tileColours.forEach { (icon, colour) ->
-            assertEquals(icon, Color.parseColor(colour), load(icon).getPixel(256, 16))
+            val expected = Color.parseColor(colour)
+            val actual = load(icon).getPixel(256, 16)
+            val tolerance = if (icon == "track") 0 else 4
+            val message = "$icon: expected $colour but was #${Integer.toHexString(actual)}"
+            assertEquals(message, 255, Color.alpha(actual))
+            assertTrue(message, abs(Color.red(expected) - Color.red(actual)) <= tolerance)
+            assertTrue(message, abs(Color.green(expected) - Color.green(actual)) <= tolerance)
+            assertTrue(message, abs(Color.blue(expected) - Color.blue(actual)) <= tolerance)
+        }
+    }
+
+    @Test
+    fun categoryTiles_getDarkerTowardsTheBottom() {
+        (tileColours.keys - "track").forEach { icon ->
+            val bitmap = load(icon)
+            assertTrue(icon, Color.luminance(bitmap.getPixel(256, 496)) < Color.luminance(bitmap.getPixel(256, 16)))
         }
     }
 

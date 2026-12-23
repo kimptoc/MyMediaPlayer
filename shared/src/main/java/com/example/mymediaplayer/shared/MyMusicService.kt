@@ -1152,7 +1152,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
         clientUid: Int,
         rootHints: Bundle?
     ): MediaBrowserServiceCompat.BrowserRoot? {
-        Log.d("MyMusicService", "onGetRoot from $clientPackageName uid=$clientUid")
+        val artSizeHint = rootHints?.getInt(MediaConstants.BROWSER_ROOT_HINTS_KEY_MEDIA_ART_SIZE_PIXELS) ?: 0
+        Log.d("MyMusicService", "onGetRoot from $clientPackageName uid=$clientUid artSizeHint=$artSizeHint")
 
         if (clientPackageName == ANDROID_AUTO_PACKAGE_NAME && !isForegroundPromoted) {
             startForegroundReady()

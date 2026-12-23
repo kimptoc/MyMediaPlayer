@@ -1,18 +1,34 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="128dp"
     android:height="128dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <!-- Amber/orange background -->
-    <path
-        android:fillColor="#F57C00"
-        android:pathData="M12,0h104a12,12 0 0 1 12,12v104a12,12 0 0 1 -12,12h-104a12,12 0 0 1 -12,-12v-104a12,12 0 0 1 12,-12z" />
+    <!-- Orange background, darker towards the bottom -->
+    <path android:pathData="M12,0h104a12,12 0 0 1 12,12v104a12,12 0 0 1 -12,12h-104a12,12 0 0 1 -12,-12v-104a12,12 0 0 1 12,-12z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="0"
+                android:endY="128"
+                android:startColor="#F57C00"
+                android:endColor="#C24E00" />
+        </aapt:attr>
+    </path>
     <!-- Clock circle -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M64,24a40,40 0 1,1 0,80a40,40 0 1,1 0,-80zM64,32a32,32 0 1,0 0,64a32,32 0 1,0 0,-64z" />
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M28,64a36,36 0 1,0 72,0a36,36 0 1,0 -72,0z" />
     <!-- Clock hands -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M61,42h6v24h-6zM67,62h18v6H67z" />
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M64,42V64L80,73" />
 </vector>
