@@ -1,14 +1,24 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="128dp"
     android:height="128dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <!-- Purple background -->
-    <path
-        android:fillColor="#7B1FA2"
-        android:pathData="M12,0h104a12,12 0 0 1 12,12v104a12,12 0 0 1 -12,12h-104a12,12 0 0 1 -12,-12v-104a12,12 0 0 1 12,-12z" />
+    <!-- Purple background, darker towards the bottom -->
+    <path android:pathData="M12,0h104a12,12 0 0 1 12,12v104a12,12 0 0 1 -12,12h-104a12,12 0 0 1 -12,-12v-104a12,12 0 0 1 12,-12z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="0"
+                android:endY="128"
+                android:startColor="#7B1FA2"
+                android:endColor="#4A0F6B" />
+        </aapt:attr>
+    </path>
     <!-- Equalizer bars -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M30,88V56h12v32zM50,88V40h12v48zM70,88V64h12v24zM90,88V48h12v40z" />
+        android:pathData="M28,58h6a4,4 0 0 1 4,4v34a4,4 0 0 1 -4,4h-6a4,4 0 0 1 -4,-4v-34a4,4 0 0 1 4,-4zM50,28h6a4,4 0 0 1 4,4v64a4,4 0 0 1 -4,4h-6a4,4 0 0 1 -4,-4v-64a4,4 0 0 1 4,-4zM72,68h6a4,4 0 0 1 4,4v24a4,4 0 0 1 -4,4h-6a4,4 0 0 1 -4,-4v-24a4,4 0 0 1 4,-4zM94,44h6a4,4 0 0 1 4,4v48a4,4 0 0 1 -4,4h-6a4,4 0 0 1 -4,-4v-48a4,4 0 0 1 4,-4z" />
 </vector>
