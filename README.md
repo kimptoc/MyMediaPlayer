@@ -4,7 +4,7 @@ Basic media player for use with android auto
 
 ## Screenshots
 
-The phone app, shown with made-up demo songs.
+Shown with made-up songs, using the [demo mode](#demo-mode).
 
 <p>
   <img src="docs/screenshots/songs.png" width="240" alt="Songs tab with the current track highlighted">
@@ -19,6 +19,10 @@ In Android Auto:
 
 <p>
   <img src="docs/screenshots/android-auto-home.png" width="360" alt="Android Auto home screen with Playlists, Genres, Decades, Albums, Artists and Songs">
+  <img src="docs/screenshots/android-auto-now-playing.png" width="360" alt="Android Auto Now Playing with album art and playback controls">
+</p>
+<p>
+  <img src="docs/screenshots/android-auto-playlists.png" width="360" alt="Android Auto list of the user's own and automatic playlists">
   <img src="docs/screenshots/android-auto-genres.png" width="360" alt="Android Auto list of genres">
 </p>
 
