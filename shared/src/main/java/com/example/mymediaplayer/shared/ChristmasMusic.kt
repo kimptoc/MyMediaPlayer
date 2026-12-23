@@ -43,8 +43,9 @@ private val CHRISTMAS_ALBUM_REGEX = wordsRegex(
 )
 private val CHRISTMAS_TITLE_REGEX = wordsRegex("christmas", "christmastime", "xmas", "x-mas", "noel", "noël")
 
-// Folder names: only the Christmas/Xmas words, so a folder called "Noel Richards" doesn't count.
-private val CHRISTMAS_FOLDER_REGEX = wordsRegex("christmas", "christmastime", "xmas", "x-mas")
+// Folder and artist names: only the Christmas/Xmas words, so "Noel Richards" and "Billie Holiday"
+// don't count.
+private val CHRISTMAS_NAME_REGEX = wordsRegex("christmas", "christmastime", "xmas", "x-mas")
 
 // Well-known Christmas song titles, matched as whole phrases so that "Boogie Wonderland" and
 // "Santa Fe" don't count (#551). Spaces match any run of whitespace; apostrophes may be straight
@@ -66,7 +67,7 @@ private val CHRISTMAS_SONG_TITLE_REGEX = wordsRegex(
 /**
  * Whether [file] is a Christmas song: its genre tag says Christmas, Holiday, Carols or Noel, its album says
  * Christmas, Holiday or Carols, its title says Christmas or Noel or is a well-known Christmas
- * song, or it sits in a folder named Christmas or Xmas. Podcasts and recordings never count.
+ * song, or its artist or folder is named Christmas or Xmas. Podcasts and recordings never count.
  *
  * Only the first genre in a multi-genre tag is kept by the scan, so "Pop; Christmas" is read
  * as Pop. Folders are seen only in a folder scan: a whole-device scan's MediaStore URIs carry
@@ -78,5 +79,6 @@ fun isChristmasMusic(file: MediaFileInfo): Boolean {
     if (file.album?.let(CHRISTMAS_ALBUM_REGEX::containsMatchIn) == true) return true
     if (CHRISTMAS_TITLE_REGEX.containsMatchIn(file.cleanTitle)) return true
     if (CHRISTMAS_SONG_TITLE_REGEX.containsMatchIn(file.cleanTitle)) return true
-    return CHRISTMAS_FOLDER_REGEX.containsMatchIn(folderPathOf(file.uriString))
+    if (file.artist?.let(CHRISTMAS_NAME_REGEX::containsMatchIn) == true) return true
+    return CHRISTMAS_NAME_REGEX.containsMatchIn(folderPathOf(file.uriString))
 }

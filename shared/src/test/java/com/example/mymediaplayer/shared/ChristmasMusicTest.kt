@@ -11,6 +11,7 @@ class ChristmasMusicTest {
 
     private fun song(
         title: String? = "Song",
+        artist: String? = null,
         album: String? = null,
         genre: String? = null,
         uri: String = "content://media/external/audio/media/1",
@@ -20,6 +21,7 @@ class ChristmasMusicTest {
         displayName = "song.mp3",
         sizeBytes = 1L,
         title = title,
+        artist = artist,
         album = album,
         genre = genre,
         isPodcast = isPodcast
@@ -43,6 +45,16 @@ class ChristmasMusicTest {
         assertTrue(isChristmasMusic(song(title = "Last Christmas", album = "Make It Big")))
         assertTrue(isChristmasMusic(song(title = "Happy Xmas (War Is Over)")))
         assertTrue(isChristmasMusic(song(title = "Christmastime Is Here")))
+    }
+
+    @Test
+    fun christmasArtistMarksChristmasMusic() {
+        // #549: tagged as Blues on an unknown album, so only the artist gives it away.
+        assertTrue(isChristmasMusic(song(artist = "Christmas Chorale", album = "Unknown Album", genre = "Blues")))
+        assertTrue(isChristmasMusic(song(artist = "The Xmas Band")))
+        assertFalse(isChristmasMusic(song(artist = "Billie Holiday")))
+        assertFalse(isChristmasMusic(song(artist = "Noel Gallagher")))
+        assertFalse(isChristmasMusic(song(artist = "Carol King")))
     }
 
     @Test
