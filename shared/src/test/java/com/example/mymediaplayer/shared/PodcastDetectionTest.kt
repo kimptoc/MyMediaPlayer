@@ -16,6 +16,14 @@ class PodcastDetectionTest {
     }
 
     @Test
+    fun bookGenresDetectLessonsAndAudiobooks() {
+        // #568: piano lessons tagged this way were listed as songs.
+        listOf("Books & Spoken", "books and spoken", "Book & Spoken", "Audio Book", "Audio Books", "audio-book")
+            .forEach { assertTrue(it, isPodcastMedia(it, null)) }
+        listOf("Songbook", "Spoken Soul", "Audio Bookends").forEach { assertFalse(it, isPodcastMedia(it, null)) }
+    }
+
+    @Test
     fun spokenSubstringDoesNotMatchUnrelatedWords() {
         assertFalse(isPodcastMedia("Unspoken", null))
         assertFalse(isPodcastMedia("Outspoken", null))
