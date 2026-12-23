@@ -42,6 +42,7 @@ import com.example.mymediaplayer.shared.shouldHideWorship
 import com.example.mymediaplayer.shared.MediaCacheService
 import com.example.mymediaplayer.shared.MyMusicService
 import com.example.mymediaplayer.shared.PlaylistInfo
+import com.example.mymediaplayer.shared.StorageProfile
 import com.example.mymediaplayer.shared.UriListTransfer
 import com.example.mymediaplayer.shared.UriListTransfer.ACTION_PLAY_SEARCH_LIST
 import com.example.mymediaplayer.shared.UriListTransfer.ACTION_PLAY_UI_LIST
@@ -58,7 +59,7 @@ import androidx.core.app.NotificationManagerCompat
 class MainActivity : ComponentActivity() {
 
     companion object {
-        private const val PREFS_NAME = "mymediaplayer_prefs"
+        private val PREFS_NAME get() = StorageProfile.name("mymediaplayer_prefs")
         private const val KEY_TREE_URI = "tree_uri"
         private const val KEY_PLAYLIST_TREE_URI = "playlist_tree_uri"
         private const val KEY_SCAN_LIMIT = "scan_limit"
@@ -231,7 +232,8 @@ class MainActivity : ComponentActivity() {
 
     private val openDocumentTree =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            uri?.let {
+            // Demo mode must not reach the user's own folders (#564).
+            uri?.takeUnless { StorageProfile.isDemo }?.let {
                 contentResolver.takePersistableUriPermission(
                     it,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -249,7 +251,8 @@ class MainActivity : ComponentActivity() {
 
     private val openPlaylistDocumentTree =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            uri?.let {
+            // Demo mode must not reach the user's own folders (#564).
+            uri?.takeUnless { StorageProfile.isDemo }?.let {
                 contentResolver.takePersistableUriPermission(
                     it,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -1138,6 +1141,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun hasMediaReadPermission(): Boolean {
+        if (StorageProfile.isDemo) return true // Nothing on the device is read.
         return ContextCompat.checkSelfPermission(
             this,
             requiredMediaReadPermission()
@@ -1145,6 +1149,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun hasValidPlaylistSaveFolder(): Boolean {
+        if (StorageProfile.isDemo) return true // Don't ask for one.
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val uriString = prefs.getString(KEY_PLAYLIST_TREE_URI, null) ?: return false
         val uri = uriString.toUri()
@@ -1278,6 +1283,7 @@ class MainActivity : ComponentActivity() {
         backend: String,
         onValidated: () -> Unit
     ) {
+        if (StorageProfile.isDemo) return onValidated() // No keys, and no network calls to check them.
         val selectedBackend = com.example.mymediaplayer.shared.TtsBackend.fromStorage(backend)
         cloudAnnouncementKiloKey.value = kilo
         cloudAnnouncementTtsKey.value = tts

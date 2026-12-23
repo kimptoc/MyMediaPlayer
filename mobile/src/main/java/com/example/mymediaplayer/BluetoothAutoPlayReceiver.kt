@@ -12,11 +12,12 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.content.IntentCompat
 import com.example.mymediaplayer.shared.MyMusicService
+import com.example.mymediaplayer.shared.StorageProfile
 
 class BluetoothAutoPlayReceiver : BroadcastReceiver() {
 
     companion object {
-        private const val PREFS_NAME = "mymediaplayer_prefs"
+        private val PREFS_NAME get() = StorageProfile.name("mymediaplayer_prefs")
         private const val KEY_BT_AUTOPLAY_ENABLED = "bt_autoplay_enabled"
         private const val KEY_BT_AUTOPLAY_ADDRESSES = "bt_autoplay_addresses"
         private const val KEY_BT_AUTOPLAY_DEVICES = "bt_autoplay_devices"

@@ -30,5 +30,28 @@ Test by connecting real phone to PC using USB and run the desktop head unit to m
 cd $HOME/Library/Android/sdk/extras/google/auto
 ./desktop-head-unit --usb     # Scans USB; add --usb=DEVICE_ID if multiple
 
+### Demo mode
+
+Debug builds can show made-up songs, albums and playlists instead of your own, for taking
+screenshots. Pause any music first, then turn it on:
+
+```
+adb shell am broadcast --include-stopped-packages -n com.example.mymediaplayer/com.example.mymediaplayer.shared.DemoModeReceiver --ez on true
+adb shell am force-stop com.example.mymediaplayer
+adb shell am start -n com.example.mymediaplayer/.LauncherActivity
+```
+
+The first command should answer `Demo mode is on from the next start`. To go back to your own
+library, run the same three commands with `--ez on false`.
+
+- The switch only takes effect when the app next starts, hence the `force-stop`. After that it
+  stays on, also when Android Auto starts the app by itself, until you turn it off.
+- Your library, playlists, favourites, play counts and settings aren't touched: demo mode keeps
+  its own copies of those files, all named `demo...`. Each time you turn it on you get a fresh demo.
+- The songs really play, but are silent. Voice announcements are off, and you can't pick folders
+  or create, rename or delete playlists.
+- New code that saves something must name its file through `StorageProfile.name(...)`, or demo
+  mode would share it with the real app.
+
 
 

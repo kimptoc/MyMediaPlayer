@@ -107,14 +107,14 @@ class MyMusicService : MediaBrowserServiceCompat() {
         private val SEARCH_INTENT_SANITIZE_REGEX = Regex("[<>]")
         private const val ACTION_PLAY_ALL_PREFIX = "action:play_all:"
         private const val ACTION_SHUFFLE_PREFIX = "action:shuffle:"
-        private const val PREFS_NAME = "mymediaplayer_prefs"
+        private val PREFS_NAME get() = StorageProfile.name("mymediaplayer_prefs")
         private const val KEY_TREE_URI = "tree_uri"
         private const val KEY_SCAN_LIMIT = "scan_limit"
         private const val KEY_SCAN_WHOLE_DRIVE = "scan_whole_drive"
         private const val KEY_RESUME_MEDIA_URI = "resume_media_uri"
         // Legacy: the queue's URIs now live in QUEUE_FILE_NAME; read once to migrate.
         private const val KEY_RESUME_QUEUE_URIS = "resume_queue_uris"
-        internal const val QUEUE_FILE_NAME = "playback_queue.txt"
+        internal val QUEUE_FILE_NAME get() = StorageProfile.name("playback_queue.txt")
         private const val KEY_RESUME_QUEUE_INDEX = "resume_queue_index"
         private const val KEY_RESUME_QUEUE_TITLE = "resume_queue_title"
         private const val KEY_RESUME_POSITION_MS = "resume_position_ms"
@@ -443,8 +443,11 @@ class MyMusicService : MediaBrowserServiceCompat() {
     private var ttsReady: Boolean = false
     private var ttsInitializing: Boolean = false
     private val pendingSpeechAction = AtomicReference<PendingSpeechAction?>(null)
+    // Never on in demo mode, which makes no announcements (#564).
     private var trackVoiceIntroEnabled: Boolean = false
+        set(value) { field = value && !StorageProfile.isDemo }
     private var trackVoiceOutroEnabled: Boolean = false
+        set(value) { field = value && !StorageProfile.isDemo }
     private var debugCloudAnnouncementsEnabled: Boolean = false
     @VisibleForTesting
     internal var christmasVisibility: ChristmasVisibility = ChristmasVisibility.DEFAULT
@@ -2648,7 +2651,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
 
     private fun ensureTextToSpeechInitialized() {
-        if (ttsReady || ttsInitializing) return
+        if (StorageProfile.isDemo || ttsReady || ttsInitializing) return
         if (textToSpeech != null && !ttsReady) {
             runCatching { textToSpeech?.shutdown() }
             textToSpeech = null

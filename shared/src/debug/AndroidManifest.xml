@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Demo mode for screenshots (#564). Debug builds only. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+
+        <!-- Only adb can use this: ordinary apps can't hold the DUMP permission. -->
+        <receiver
+            android:name="com.example.mymediaplayer.shared.DemoModeReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
+        <!-- Created before the rest of the app, in every process start, to pick its files. -->
+        <provider
+            android:name="com.example.mymediaplayer.shared.DemoModeProvider"
+            android:authorities="${applicationId}.demomode"
+            android:exported="false"
+            android:initOrder="1000" />
+
+    </application>
+
+</manifest>
