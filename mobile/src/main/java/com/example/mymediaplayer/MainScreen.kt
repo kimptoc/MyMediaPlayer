@@ -96,6 +96,7 @@ import com.example.mymediaplayer.shared.libraryGenreOf
 import com.example.mymediaplayer.shared.MediaFileInfo
 import com.example.mymediaplayer.shared.PlaylistInfo
 import com.example.mymediaplayer.shared.R as SharedR
+import com.example.mymediaplayer.shared.smartPlaylistTileRes
 
 
 data class TrustedBluetoothDevice(
@@ -2680,6 +2681,13 @@ internal fun formatPlaybackDuration(durationMs: Long): String {
     return "%d:%02d".format(minutes, seconds)
 }
 
+/** Auto playlists each have their own tile, so they stand out from the user's own. */
+internal fun playlistTileRes(playlist: PlaylistInfo): Int =
+    if (playlist.uriString.startsWith(MainViewModel.SMART_PREFIX)) {
+        smartPlaylistTileRes(playlist.uriString.removePrefix(MainViewModel.SMART_PREFIX))
+    } else {
+        SharedR.drawable.ic_auto_playlists
+    }
 
 @Composable
 fun PlaylistCard(
@@ -2708,7 +2716,7 @@ fun PlaylistCard(
             val displayTitle = playlist.displayName.removeSuffix(".m3u").let { name ->
                 songCount?.let { count -> "$name ($count)" } ?: name
             }
-            RowTile(SharedR.drawable.ic_auto_playlists)
+            RowTile(playlistTileRes(playlist))
             Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = displayTitle,

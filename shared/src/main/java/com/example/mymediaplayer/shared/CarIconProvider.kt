@@ -22,7 +22,14 @@ internal enum class CarIcon(val path: String, @DrawableRes val drawableResId: In
     ALBUMS("albums", R.drawable.ic_auto_albums),
     ARTISTS("artists", R.drawable.ic_auto_artists),
     SONGS("songs", R.drawable.ic_auto_song),
-    TRACK("track", R.drawable.ic_song_tile);
+    TRACK("track", R.drawable.ic_song_tile),
+    FAVORITES("favorites", R.drawable.ic_auto_favorites),
+    FLAGGED("flagged", R.drawable.ic_auto_flagged),
+    RECENTLY_ADDED("recently_added", R.drawable.ic_auto_recently_added),
+    MOST_PLAYED("most_played", R.drawable.ic_auto_most_played),
+    NOT_HEARD_RECENTLY("not_heard_recently", R.drawable.ic_auto_not_heard_recently),
+    CHRISTMAS("christmas", R.drawable.ic_auto_christmas),
+    WORSHIP("worship", R.drawable.ic_auto_worship);
 
     fun uri(context: Context): Uri = Uri.Builder()
         .scheme("content")
@@ -30,6 +37,22 @@ internal enum class CarIcon(val path: String, @DrawableRes val drawableResId: In
         .appendPath(path)
         .build()
 }
+
+/** The tile for an auto playlist, given its ID without the phone's or the car's prefix. */
+internal fun smartPlaylistIcon(smartId: String): CarIcon = when (smartId) {
+    MyMusicService.SMART_PLAYLIST_FAVORITES -> CarIcon.FAVORITES
+    MyMusicService.SMART_PLAYLIST_FLAGGED -> CarIcon.FLAGGED
+    MyMusicService.SMART_PLAYLIST_RECENTLY_ADDED -> CarIcon.RECENTLY_ADDED
+    MyMusicService.SMART_PLAYLIST_MOST_PLAYED -> CarIcon.MOST_PLAYED
+    MyMusicService.SMART_PLAYLIST_NOT_HEARD_RECENTLY -> CarIcon.NOT_HEARD_RECENTLY
+    MyMusicService.SMART_PLAYLIST_CHRISTMAS -> CarIcon.CHRISTMAS
+    MyMusicService.SMART_PLAYLIST_WORSHIP -> CarIcon.WORSHIP
+    else -> CarIcon.PLAYLISTS
+}
+
+/** [smartPlaylistIcon] for the phone app, so that both show the same tile. */
+@DrawableRes
+fun smartPlaylistTileRes(smartId: String): Int = smartPlaylistIcon(smartId).drawableResId
 
 /**
  * Serves the [CarIcon] tiles as large PNGs, the way album art is supplied, so that Android Auto

@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="128dp"
+    android:height="128dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <!-- Brown background -->
+    <path
+        android:fillColor="#6D4C41"
+        android:pathData="M12,0h104a12,12 0 0 1 12,12v104a12,12 0 0 1 -12,12h-104a12,12 0 0 1 -12,-12v-104a12,12 0 0 1 12,-12z" />
+    <!-- Cross on the steeple -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M61,14h6v7h7v6h-7v11h-6v-11h-7v-6h7z" />
+    <!-- Church with an open door -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M64,36l24,22v14l18,12v22h-34v-14a8,8 0 0 0 -16,0v14h-34v-22l18,-12v-14z" />
+</vector>

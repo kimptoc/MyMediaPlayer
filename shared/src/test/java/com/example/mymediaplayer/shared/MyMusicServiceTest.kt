@@ -410,6 +410,32 @@ class MyMusicServiceTest {
         assertTrue(entries[3].mediaId.startsWith("smart_playlist:"))
     }
 
+    @Test
+    fun playlistsList_givesEachAutoPlaylistItsOwnTile() {
+        val service = Robolectric.buildService(MyMusicService::class.java).get()
+        // Named like an auto playlist, but still the user's own.
+        service.mediaCacheService.addPlaylist(
+            PlaylistInfo(uriString = "content://playlists/favorites.m3u", displayName = "Favorites.m3u")
+        )
+
+        val items = service.buildMediaItems(MyMusicService.PLAYLISTS_ID)
+
+        assertTrue(items.first().mediaId!!.startsWith(MyMusicService.PLAYLIST_PREFIX))
+        assertEquals(CarIcon.PLAYLISTS.uri(service), items.first().description.iconUri)
+        assertEquals(
+            mapOf(
+                "smart_playlist:favorites" to CarIcon.FAVORITES,
+                "smart_playlist:flagged" to CarIcon.FLAGGED,
+                "smart_playlist:recently_added" to CarIcon.RECENTLY_ADDED,
+                "smart_playlist:most_played" to CarIcon.MOST_PLAYED,
+                "smart_playlist:not_heard_recently" to CarIcon.NOT_HEARD_RECENTLY,
+                "smart_playlist:christmas" to CarIcon.CHRISTMAS,
+                "smart_playlist:worship" to CarIcon.WORSHIP
+            ).mapValues { it.value.uri(service) },
+            items.drop(1).associate { it.mediaId to it.description.iconUri }
+        )
+    }
+
     /** Served as pictures: Android Auto paints drawable resources one flat colour. */
     @Test
     fun buildHomeItems_useTheColouredCarTiles() {
@@ -463,6 +489,7 @@ class MyMusicServiceTest {
 
         val opened = mutableSetOf<String>()
         val songsSeenIn = mutableSetOf<String>()
+        val iconsSeen = mutableSetOf<Uri>()
         val toOpen = ArrayDeque(listOf(MyMusicService.ROOT_ID, "search_query:Song"))
         while (toOpen.isNotEmpty()) {
             val parentId = toOpen.removeFirst()
@@ -470,6 +497,7 @@ class MyMusicServiceTest {
             service.buildMediaItems(parentId).forEach { item ->
                 item.description.iconUri?.let { icon ->
                     assertTrue("$parentId > ${item.mediaId}", icon in carIcons)
+                    iconsSeen += icon
                     if (item.isPlayable) {
                         assertEquals(CarIcon.TRACK.uri(service), icon)
                         songsSeenIn += parentId.substringBefore(':')
@@ -501,6 +529,7 @@ class MyMusicServiceTest {
             ),
             songsSeenIn
         )
+        assertEquals(carIcons, iconsSeen)
     }
 
     @Test
