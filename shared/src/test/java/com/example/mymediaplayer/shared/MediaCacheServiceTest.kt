@@ -297,6 +297,35 @@ class MediaCacheServiceTest {
         }
     }
 
+    // #568: saved as a song before the rule knew this genre, so no rescan is needed.
+    @Test
+    fun loadPersistedCache_keepsSavedLessonsOutOfTheMusic() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val treeUri = Uri.parse("content://test/lessons")
+        fun song(id: Int, title: String, genre: String) = MediaFileInfo(
+            "content://media/external/audio/media/$id", "$id.mp3", 1L, title = title, artist = "Someone",
+            album = "Album $id", genre = genre
+        )
+        val service = MediaCacheService()
+        withContext(Dispatchers.IO) {
+            MediaCacheService().apply {
+                addFile(song(1, "We Three Kings", "Books & Spoken"))
+                addFile(song(2, "We Three Kings", "Jazz"))
+            }.persistCache(context, treeUri, 10)
+            service.loadPersistedCache(context, treeUri, 10)
+            MediaCacheDatabase.getInstance(context).cacheDao().apply {
+                clearFiles()
+                clearPlaylists()
+                clearScanState()
+            }
+        }
+
+        assertEquals(2, service.cachedFiles.size)
+        assertEquals(listOf("2.mp3"), service.allMusicFiles.map { it.displayName })
+        assertEquals(listOf("2.mp3"), service.christmasFiles.map { it.displayName })
+        assertEquals(PODCAST_GENRE, libraryGenreOf(service.cachedFiles.first { it.displayName == "1.mp3" }))
+    }
+
     @Test
     fun loadPersistedCache_loadsAllFilesAcrossMultiplePages() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
