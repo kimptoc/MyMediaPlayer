@@ -1,10 +1,36 @@
 package com.example.mymediaplayer
 
 import android.support.v4.media.session.PlaybackStateCompat
+import com.example.mymediaplayer.shared.PlaylistInfo
+import com.example.mymediaplayer.shared.R as SharedR
 import org.junit.Test
 import org.junit.Assert.assertEquals
 
 class MainScreenTest {
+
+    @Test
+    fun playlistTileRes_givesEachAutoPlaylistItsOwnTile() {
+        val tiles = mapOf(
+            MainViewModel.SMART_FAVORITES to SharedR.drawable.ic_auto_favorites,
+            MainViewModel.SMART_FLAGGED to SharedR.drawable.ic_auto_flagged,
+            MainViewModel.SMART_RECENTLY_ADDED to SharedR.drawable.ic_auto_recently_added,
+            MainViewModel.SMART_MOST_PLAYED to SharedR.drawable.ic_auto_most_played,
+            MainViewModel.SMART_NOT_HEARD_RECENTLY to SharedR.drawable.ic_auto_not_heard_recently,
+            MainViewModel.SMART_CHRISTMAS to SharedR.drawable.ic_auto_christmas,
+            MainViewModel.SMART_WORSHIP to SharedR.drawable.ic_auto_worship
+        )
+        tiles.forEach { (uri, tile) ->
+            assertEquals(uri, tile, playlistTileRes(PlaylistInfo(uri, "Any name.m3u")))
+        }
+    }
+
+    @Test
+    fun playlistTileRes_keepsTheNormalTileForUserPlaylists() {
+        assertEquals(
+            SharedR.drawable.ic_auto_playlists,
+            playlistTileRes(PlaylistInfo("content://playlists/favorites.m3u", "Favorites.m3u"))
+        )
+    }
 
     @Test
     fun formatPlaybackDuration_zeroMs() {

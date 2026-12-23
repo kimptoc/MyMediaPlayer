@@ -1,27 +1,35 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="128dp"
     android:height="128dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <!-- Green background -->
+    <!-- Green background, darker towards the bottom -->
+    <path android:pathData="M12,0h104a12,12 0 0 1 12,12v104a12,12 0 0 1 -12,12h-104a12,12 0 0 1 -12,-12v-104a12,12 0 0 1 12,-12z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="0"
+                android:endY="128"
+                android:startColor="#388E3C"
+                android:endColor="#1F5E24" />
+        </aapt:attr>
+    </path>
+    <!-- Stems and beam -->
     <path
-        android:fillColor="#388E3C"
-        android:pathData="M12,0h104a12,12 0 0 1 12,12v104a12,12 0 0 1 -12,12h-104a12,12 0 0 1 -12,-12v-104a12,12 0 0 1 12,-12z" />
-    <!-- Music note beam -->
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M53,88V38L97,29V79" />
+    <!-- Left note head -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M48,28h8v56h-8z" />
+        android:pathData="M27,88a15,15 0 1,0 30,0a15,15 0 1,0 -30,0z" />
+    <!-- Right note head -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M56,28h40v8H56z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M88,28h8v36h-8z" />
-    <!-- Note heads -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M34,82a14,10 0 1,0 28,0a14,10 0 1,0 -28,0z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M76,62a14,10 0 1,0 28,0a14,10 0 1,0 -28,0z" />
+        android:pathData="M71,79a15,15 0 1,0 30,0a15,15 0 1,0 -30,0z" />
 </vector>

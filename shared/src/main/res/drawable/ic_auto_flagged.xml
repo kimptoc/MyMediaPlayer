@@ -1,0 +1,28 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="128dp"
+    android:height="128dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <!-- Dark orange background, darker towards the bottom -->
+    <path android:pathData="M12,0h104a12,12 0 0 1 12,12v104a12,12 0 0 1 -12,12h-104a12,12 0 0 1 -12,-12v-104a12,12 0 0 1 12,-12z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="0"
+                android:endY="128"
+                android:startColor="#E65100"
+                android:endColor="#9C3600" />
+        </aapt:attr>
+    </path>
+    <!-- Flag pole -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,24h8v82h-8z" />
+    <!-- Waving flag -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M40,29L42,28C54,22 62,24 70,28C78,32 86,32 98,28V68C86,72 78,72 70,68C62,64 54,62 42,68L40,69z" />
+</vector>

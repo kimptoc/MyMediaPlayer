@@ -1,18 +1,28 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="128dp"
     android:height="128dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <!-- Blue background -->
-    <path
-        android:fillColor="#1976D2"
-        android:pathData="M12,0h104a12,12 0 0 1 12,12v104a12,12 0 0 1 -12,12h-104a12,12 0 0 1 -12,-12v-104a12,12 0 0 1 12,-12z" />
+    <!-- Blue background, darker towards the bottom -->
+    <path android:pathData="M12,0h104a12,12 0 0 1 12,12v104a12,12 0 0 1 -12,12h-104a12,12 0 0 1 -12,-12v-104a12,12 0 0 1 12,-12z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="0"
+                android:endY="128"
+                android:startColor="#1976D2"
+                android:endColor="#0D4C94" />
+        </aapt:attr>
+    </path>
     <!-- Person head -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M64,26a18,18 0 1,1 0,36a18,18 0 1,1 0,-36z" />
+        android:pathData="M45,44a19,19 0 1,0 38,0a19,19 0 1,0 -38,0z" />
     <!-- Person body -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M32,100c0,-17.7 14.3,-28 32,-28s32,10.3 32,28z" />
+        android:pathData="M26,95c0,-17 17,-25 38,-25s38,8 38,25v1a6,6 0 0 1 -6,6h-64a6,6 0 0 1 -6,-6z" />
 </vector>

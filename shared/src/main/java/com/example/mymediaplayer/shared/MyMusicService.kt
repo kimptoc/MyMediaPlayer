@@ -92,7 +92,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         internal const val SEARCH_ID = "search"
         private const val SEARCH_QUERY_PREFIX = "search_query:"
         internal const val PLAYLIST_PREFIX = "playlist:"
-        internal const val SMART_PLAYLIST_PREFIX = "smart_playlist:"
+        const val SMART_PLAYLIST_PREFIX = "smart_playlist:"
         private const val PLAYLIST_SHORT_PREFIX = "pl:"
         internal const val ALBUM_PREFIX = "album:"
         internal const val GENRE_PREFIX = "genre:"
@@ -159,17 +159,16 @@ class MyMusicService : MediaBrowserServiceCompat() {
         private const val KEY_DEBUG_CLOUD_ANNOUNCEMENTS = "debug_cloud_announcements"
         private const val KEY_SEARCH_HISTORY = "search_history"
         private const val MAX_SEARCH_HISTORY = 10
-        private const val SMART_PLAYLIST_FAVORITES = "favorites"
-        private const val SMART_PLAYLIST_RECENTLY_ADDED = "recently_added"
-        private const val SMART_PLAYLIST_MOST_PLAYED = "most_played"
-        private const val SMART_PLAYLIST_NOT_HEARD_RECENTLY = "not_heard_recently"
+        // The auto playlists' IDs, for the phone app too: it adds its own prefix to them.
+        const val SMART_PLAYLIST_FAVORITES = "favorites"
+        const val SMART_PLAYLIST_RECENTLY_ADDED = "recently_added"
+        const val SMART_PLAYLIST_MOST_PLAYED = "most_played"
+        const val SMART_PLAYLIST_NOT_HEARD_RECENTLY = "not_heard_recently"
         private const val KEY_FLAGGED_URIS = "flagged_uris"
-        private const val SMART_PLAYLIST_FLAGGED = "flagged"
-        @VisibleForTesting
-        internal const val SMART_PLAYLIST_CHRISTMAS = "christmas"
+        const val SMART_PLAYLIST_FLAGGED = "flagged"
+        const val SMART_PLAYLIST_CHRISTMAS = "christmas"
         private const val KEY_CHRISTMAS_VISIBILITY = "christmas_visibility"
-        @VisibleForTesting
-        internal const val SMART_PLAYLIST_WORSHIP = "worship"
+        const val SMART_PLAYLIST_WORSHIP = "worship"
         private const val KEY_WORSHIP_VISIBILITY = "worship_visibility"
         // The smart playlists that leave out hidden songs: all but Christmas and Worship, which
         // each hold every song of their kind.
@@ -1152,7 +1151,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
         clientUid: Int,
         rootHints: Bundle?
     ): MediaBrowserServiceCompat.BrowserRoot? {
-        Log.d("MyMusicService", "onGetRoot from $clientPackageName uid=$clientUid")
+        val artSizeHint = rootHints?.getInt(MediaConstants.BROWSER_ROOT_HINTS_KEY_MEDIA_ART_SIZE_PIXELS) ?: 0
+        Log.d("MyMusicService", "onGetRoot from $clientPackageName uid=$clientUid artSizeHint=$artSizeHint")
 
         if (clientPackageName == ANDROID_AUTO_PACKAGE_NAME && !isForegroundPromoted) {
             startForegroundReady()
@@ -1524,7 +1524,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             val description = MediaDescriptionCompat.Builder()
                 .setMediaId(entry.mediaId)
                 .setTitle(entry.title)
-                .setIconUri(CarIcon.PLAYLISTS.uri(this))
+                .setIconUri(entry.icon.uri(this))
                 .build()
             MediaItem(description, MediaItem.FLAG_BROWSABLE)
         }
@@ -1668,7 +1668,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
 
     internal data class PlaylistBrowseEntry(
         val mediaId: String,
-        val title: String
+        val title: String,
+        val icon: CarIcon
     )
 
     private fun rebuildPlaylistShortIds() {
@@ -1694,7 +1695,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 ?: playlistShortId(playlist.uriString)
             PlaylistBrowseEntry(
                 mediaId = PLAYLIST_PREFIX + shortId,
-                title = playlist.displayName.removeSuffix(".m3u")
+                title = playlist.displayName.removeSuffix(".m3u"),
+                icon = CarIcon.PLAYLISTS
             )
         }
         val smartEntries = listOf(
@@ -1708,7 +1710,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
         ).map { smart ->
             PlaylistBrowseEntry(
                 mediaId = SMART_PLAYLIST_PREFIX + Uri.encode(smart.first),
-                title = smart.second
+                title = smart.second,
+                icon = smartPlaylistIcon(smart.first)
             )
         }
         return discoveredEntries + smartEntries
