@@ -1,4 +1,4 @@
-<!-- The vinyl record Android Auto shows for songs, redrawn as whole circles so it stays clean when small. -->
+<!-- The vinyl record shown for songs on the phone and in Android Auto, drawn as whole circles so it stays clean when small. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="200dp"
     android:height="200dp"

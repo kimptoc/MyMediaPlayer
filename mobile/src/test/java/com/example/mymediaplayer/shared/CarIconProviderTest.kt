@@ -1,0 +1,85 @@
+package com.example.mymediaplayer.shared
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import java.io.FileNotFoundException
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Lives in the app module, whose tests see the merged manifest and drawables, so the real provider is checked. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CarIconProviderTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    private val tileColours = mapOf(
+        "playlists" to "#00897B",
+        "genres" to "#7B1FA2",
+        "decades" to "#F57C00",
+        "albums" to "#E91E63",
+        "artists" to "#1976D2",
+        "songs" to "#388E3C",
+        "track" to "#2D2D3A"
+    )
+
+    private fun uri(icon: String): Uri = Uri.parse("content://${context.packageName}.caricons/$icon")
+
+    // Through the resolver, so the authority in the manifest is checked too.
+    private fun load(icon: String): Bitmap =
+        context.contentResolver.openInputStream(uri(icon))!!.use { BitmapFactory.decodeStream(it) }
+
+    @Test
+    fun everyIcon_isALargePng() {
+        tileColours.keys.forEach { icon ->
+            val bitmap = load(icon)
+            assertEquals(icon, 512, bitmap.width)
+            assertEquals(icon, 512, bitmap.height)
+            assertEquals("image/png", context.contentResolver.getType(uri(icon)))
+        }
+    }
+
+    @Test
+    fun tiles_keepTheirBackgroundColour() {
+        tileColours.forEach { (icon, colour) ->
+            assertEquals(icon, Color.parseColor(colour), load(icon).getPixel(256, 16))
+        }
+    }
+
+    @Test
+    fun icon_isDrawnAgainAfterTheCacheIsCleared() {
+        load("albums")
+        assertTrue(File(context.cacheDir, "car_icons").deleteRecursively())
+        assertNotNull(load("albums"))
+    }
+
+    // Straight to the provider: Robolectric's resolver hands out fake streams of its own.
+    @Test
+    fun unknownNamesAndWrites_areRefused() {
+        val provider = Robolectric.buildContentProvider(CarIconProvider::class.java).create().get()
+        val known = uri("albums")
+        val base = known.buildUpon().path("").build()
+        listOf("nope", "../albums", "albums/extra").forEach { path ->
+            val uri = Uri.withAppendedPath(base, path)
+            assertNull(path, provider.getType(uri))
+            assertThrows(FileNotFoundException::class.java) { provider.openFile(uri, "r") }
+        }
+        assertThrows(FileNotFoundException::class.java) { provider.openFile(known, "rw") }
+        provider.openFile(known, "r").close()
+    }
+}

@@ -23,6 +23,12 @@
             </intent-filter>
         </service>
 
+        <!-- Read-only pictures for the car's browse lists. Exported so Android Auto can read them. -->
+        <provider
+            android:name="com.example.mymediaplayer.shared.CarIconProvider"
+            android:authorities="${applicationId}.caricons"
+            android:exported="true" />
+
         <receiver
             android:name="androidx.media.session.MediaButtonReceiver"
             android:exported="false">
