@@ -75,7 +75,8 @@ class CarIconProvider : ContentProvider() {
             dir.mkdirs()
             // Written aside and renamed, so a reader never sees half a picture.
             val partial = File(dir, "${icon.path}.tmp")
-            partial.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val encoded = partial.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (!encoded) throw IOException("Could not encode $partial")
             if (!partial.renameTo(file)) throw IOException("Could not rename $partial")
         } catch (e: IOException) {
             throw FileNotFoundException("Could not write ${icon.path}: ${e.message}")
