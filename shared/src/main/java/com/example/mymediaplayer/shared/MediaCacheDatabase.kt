@@ -138,7 +138,7 @@ abstract class MediaCacheDatabase : RoomDatabase() {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     MediaCacheDatabase::class.java,
-                    "media_cache.db"
+                    StorageProfile.name("media_cache.db")
                 )
                     .addMigrations(MIGRATION_1_2, MIGRATION_3_4)
                     .fallbackToDestructiveMigration(dropAllTables = true)

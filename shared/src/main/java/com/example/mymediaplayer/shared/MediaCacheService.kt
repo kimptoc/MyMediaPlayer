@@ -49,7 +49,7 @@ class MediaCacheService {
         // never both resident in memory at once (see issue #370).
         private const val PERSISTED_CACHE_PAGE_SIZE = 500
         @VisibleForTesting
-        internal const val OOM_DIAGNOSTIC_PREFS_NAME = "mymediaplayer_diag"
+        internal val OOM_DIAGNOSTIC_PREFS_NAME get() = StorageProfile.name("mymediaplayer_diag")
         // Process-wide (not per-instance) so it counts concurrent loadPersistedCache
         // calls across both the phone's and the service's separate MediaCacheService
         // instances — directly confirms or rules out concurrency as the OOM cause.
@@ -70,6 +70,11 @@ class MediaCacheService {
         onProgress: ((songsFound: Int, foldersScanned: Int) -> Unit)? = null
     ): ScanStats = kotlinx.coroutines.withContext(Dispatchers.IO) {
         clearCache()
+        StorageProfile.demoLibrary(context)?.let { demo ->
+            addAllFiles(demo.files)
+            addAllPlaylists(demo.playlists)
+            return@withContext ScanStats(durationMs = 0, foldersScanned = 0, songsFound = demo.files.size)
+        }
         maxFileLimit = maxFiles.coerceAtLeast(1)
         foldersScanned = 0
         songsFound = 0
@@ -1323,6 +1328,7 @@ class MediaCacheService {
     }
 
     private fun isCacheStaleForWholeDevice(context: Context, scannedAt: Long): Boolean {
+        if (StorageProfile.isDemo) return false
         val projection = arrayOf(MediaStore.Audio.Media.DATE_ADDED)
         context.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,

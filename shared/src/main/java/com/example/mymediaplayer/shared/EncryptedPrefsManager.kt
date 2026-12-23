@@ -22,9 +22,11 @@ object EncryptedPrefsManager {
     /**
      * Creates or retrieves an EncryptedSharedPreferences instance for the given file name.
      * Returns null if the Android Keystore is unavailable (e.g., on some Samsung devices
-     * after OS updates or keystore corruption).
+     * after OS updates or keystore corruption), and in demo mode (#564), which keeps its
+     * settings in one plain file and has no API keys.
      */
     fun createOrGet(context: Context, fileName: String): SharedPreferences? {
+        if (StorageProfile.isDemo) return null
         prefsInstances[fileName]?.let { return it }
         if (failedFileNames.contains(fileName)) return null
         return synchronized(prefsInstances) {
