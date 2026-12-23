@@ -611,6 +611,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun maybeRequestPostNotifications() {
+        if (StorageProfile.isDemo) return // The answer would apply to the real app too.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         if (
