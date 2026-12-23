@@ -14,6 +14,7 @@ import com.example.mymediaplayer.shared.MediaFileInfo
 import com.example.mymediaplayer.shared.PlaylistInfo
 import com.example.mymediaplayer.shared.ScanContext
 import com.example.mymediaplayer.shared.PlaylistService
+import com.example.mymediaplayer.shared.StorageProfile
 import android.provider.MediaStore
 import android.support.v4.media.session.PlaybackStateCompat
 import kotlinx.coroutines.Dispatchers
@@ -132,7 +133,7 @@ enum class AlbumSortMode(val label: String) {
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
-        private const val PREFS_NAME = "mymediaplayer_prefs"
+        private val PREFS_NAME get() = StorageProfile.name("mymediaplayer_prefs")
         private const val KEY_FAVORITE_URIS = "favorite_uris"
         private const val KEY_FLAGGED_URIS = "flagged_uris"
         private const val KEY_PLAY_COUNTS = "play_counts"
