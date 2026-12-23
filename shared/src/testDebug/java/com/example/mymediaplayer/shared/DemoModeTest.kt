@@ -202,6 +202,23 @@ class DemoModeTest {
     }
 
     @Test
+    fun demoPlaylists_cannotBeRenamedOrDeleted() {
+        enterDemoMode()
+        val (controller, service) = startService()
+        val playlists = service.mediaCacheService.discoveredPlaylists
+        assertEquals(4, playlists.size)
+        playlists.forEach { playlist ->
+            val uri = Uri.parse(playlist.uriString)
+            val file = File(uri.path!!)
+            val before = file.readText()
+            assertNull(playlist.displayName, PlaylistService().renamePlaylist(service, uri, "Renamed"))
+            assertFalse(playlist.displayName, PlaylistService().deletePlaylist(service, uri, playlist.displayName))
+            assertEquals(playlist.displayName, before, file.readText())
+        }
+        controller.destroy()
+    }
+
+    @Test
     fun turningItOnOrOff_waitsForTheNextProcess() {
         DemoModeReceiver.set(context, on = true)
         assertFalse(StorageProfile.isDemo)

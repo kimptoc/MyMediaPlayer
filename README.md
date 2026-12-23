@@ -51,7 +51,9 @@ library, run the same three commands with `--ez on false`.
 - The switch only takes effect when the app next starts, hence the `force-stop`. After that it
   stays on, also when Android Auto starts the app by itself, until you turn it off.
 - Your library, playlists, favourites, play counts and settings aren't touched: demo mode keeps
-  its own copies of those files, all named `demo...`. Each time you turn it on you get a fresh demo.
+  its own copies of those files, all named `demo...`.
+- Turning it on from your own library gives you a fresh demo. If it's already running, the demo is
+  kept as it is: turn it off and on again to reset it.
 - The songs really play, but are silent. Voice announcements are off, and you can't pick folders
   or create, rename or delete playlists.
 - New code that saves something must name its file through `StorageProfile.name(...)`, or demo
