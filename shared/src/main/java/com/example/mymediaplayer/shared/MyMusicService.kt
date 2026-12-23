@@ -92,7 +92,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         internal const val SEARCH_ID = "search"
         private const val SEARCH_QUERY_PREFIX = "search_query:"
         internal const val PLAYLIST_PREFIX = "playlist:"
-        internal const val SMART_PLAYLIST_PREFIX = "smart_playlist:"
+        const val SMART_PLAYLIST_PREFIX = "smart_playlist:"
         private const val PLAYLIST_SHORT_PREFIX = "pl:"
         internal const val ALBUM_PREFIX = "album:"
         internal const val GENRE_PREFIX = "genre:"
@@ -159,15 +159,16 @@ class MyMusicService : MediaBrowserServiceCompat() {
         private const val KEY_DEBUG_CLOUD_ANNOUNCEMENTS = "debug_cloud_announcements"
         private const val KEY_SEARCH_HISTORY = "search_history"
         private const val MAX_SEARCH_HISTORY = 10
-        internal const val SMART_PLAYLIST_FAVORITES = "favorites"
-        internal const val SMART_PLAYLIST_RECENTLY_ADDED = "recently_added"
-        internal const val SMART_PLAYLIST_MOST_PLAYED = "most_played"
-        internal const val SMART_PLAYLIST_NOT_HEARD_RECENTLY = "not_heard_recently"
+        // The auto playlists' IDs, for the phone app too: it adds its own prefix to them.
+        const val SMART_PLAYLIST_FAVORITES = "favorites"
+        const val SMART_PLAYLIST_RECENTLY_ADDED = "recently_added"
+        const val SMART_PLAYLIST_MOST_PLAYED = "most_played"
+        const val SMART_PLAYLIST_NOT_HEARD_RECENTLY = "not_heard_recently"
         private const val KEY_FLAGGED_URIS = "flagged_uris"
-        internal const val SMART_PLAYLIST_FLAGGED = "flagged"
-        internal const val SMART_PLAYLIST_CHRISTMAS = "christmas"
+        const val SMART_PLAYLIST_FLAGGED = "flagged"
+        const val SMART_PLAYLIST_CHRISTMAS = "christmas"
         private const val KEY_CHRISTMAS_VISIBILITY = "christmas_visibility"
-        internal const val SMART_PLAYLIST_WORSHIP = "worship"
+        const val SMART_PLAYLIST_WORSHIP = "worship"
         private const val KEY_WORSHIP_VISIBILITY = "worship_visibility"
         // The smart playlists that leave out hidden songs: all but Christmas and Worship, which
         // each hold every song of their kind.
