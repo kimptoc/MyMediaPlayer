@@ -1,22 +1,50 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="128dp"
     android:height="128dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <!-- Light blue background -->
-    <path
-        android:fillColor="#0277BD"
-        android:pathData="M12,0h104a12,12 0 0 1 12,12v104a12,12 0 0 1 -12,12h-104a12,12 0 0 1 -12,-12v-104a12,12 0 0 1 12,-12z" />
+    <!-- Light blue background, darker towards the bottom -->
+    <path android:pathData="M12,0h104a12,12 0 0 1 12,12v104a12,12 0 0 1 -12,12h-104a12,12 0 0 1 -12,-12v-104a12,12 0 0 1 12,-12z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="0"
+                android:endY="128"
+                android:startColor="#0277BD"
+                android:endColor="#014A78" />
+        </aapt:attr>
+    </path>
     <!-- Calendar -->
     <path
         android:fillColor="#FFFFFF"
         android:pathData="M42,22h8v10h28v-10h8v10h10a8,8 0 0 1 8,8v56a8,8 0 0 1 -8,8h-64a8,8 0 0 1 -8,-8v-56a8,8 0 0 1 8,-8h10z" />
     <!-- Line under the calendar's heading -->
-    <path
-        android:fillColor="#0277BD"
-        android:pathData="M24,46h80v5h-80z" />
+    <path android:pathData="M24,46h80v5h-80z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="0"
+                android:endY="128"
+                android:startColor="#0277BD"
+                android:endColor="#014A78" />
+        </aapt:attr>
+    </path>
     <!-- Plus -->
-    <path
-        android:fillColor="#0277BD"
-        android:pathData="M60,58h8v14h14v8h-14v14h-8v-14h-14v-8h14z" />
+    <path android:pathData="M60,58h8v14h14v8h-14v14h-8v-14h-14v-8h14z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="0"
+                android:endY="128"
+                android:startColor="#0277BD"
+                android:endColor="#014A78" />
+        </aapt:attr>
+    </path>
 </vector>

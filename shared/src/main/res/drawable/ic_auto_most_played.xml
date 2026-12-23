@@ -1,12 +1,22 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="128dp"
     android:height="128dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <!-- Violet background -->
-    <path
-        android:fillColor="#5E35B1"
-        android:pathData="M12,0h104a12,12 0 0 1 12,12v104a12,12 0 0 1 -12,12h-104a12,12 0 0 1 -12,-12v-104a12,12 0 0 1 12,-12z" />
+    <!-- Violet background, darker towards the bottom -->
+    <path android:pathData="M12,0h104a12,12 0 0 1 12,12v104a12,12 0 0 1 -12,12h-104a12,12 0 0 1 -12,-12v-104a12,12 0 0 1 12,-12z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="0"
+                android:endY="128"
+                android:startColor="#5E35B1"
+                android:endColor="#3A1F73" />
+        </aapt:attr>
+    </path>
     <!-- Trophy handles -->
     <path
         android:fillColor="#FFFFFF"
