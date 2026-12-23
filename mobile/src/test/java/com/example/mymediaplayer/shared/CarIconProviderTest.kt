@@ -35,7 +35,14 @@ class CarIconProviderTest {
         "albums" to "#E91E63",
         "artists" to "#1976D2",
         "songs" to "#388E3C",
-        "track" to "#2D2D3A"
+        "track" to "#2D2D3A",
+        "favorites" to "#D32F2F",
+        "flagged" to "#E65100",
+        "recently_added" to "#0277BD",
+        "most_played" to "#5E35B1",
+        "not_heard_recently" to "#546E7A",
+        "christmas" to "#1B5E20",
+        "worship" to "#6D4C41"
     )
 
     private fun uri(icon: String): Uri = Uri.parse("content://${context.packageName}.caricons/$icon")
