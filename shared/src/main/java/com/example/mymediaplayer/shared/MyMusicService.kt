@@ -774,14 +774,14 @@ class MyMusicService : MediaBrowserServiceCompat() {
                         mediaCacheService.persistCache(this@MyMusicService, Uri.parse(treeUriStr), limit)
                 }
             }
-            notifyChildrenChanged(ROOT_ID)
-            notifyChildrenChanged(HOME_ID)
-            notifyChildrenChanged(SONGS_ID)
-            notifyChildrenChanged(PLAYLISTS_ID)
-            notifyChildrenChanged(ALBUMS_ID)
-            notifyChildrenChanged(GENRES_ID)
-            notifyChildrenChanged(ARTISTS_ID)
-            notifyChildrenChanged(DECADES_ID)
+            notifyListChanged(ROOT_ID, "phone sent library")
+            notifyListChanged(HOME_ID, "phone sent library")
+            notifyListChanged(SONGS_ID, "phone sent library")
+            notifyListChanged(PLAYLISTS_ID, "phone sent library")
+            notifyListChanged(ALBUMS_ID, "phone sent library")
+            notifyListChanged(GENRES_ID, "phone sent library")
+            notifyListChanged(ARTISTS_ID, "phone sent library")
+            notifyListChanged(DECADES_ID, "phone sent library")
         }
 
         fun handlePlaySearchList(extras: Bundle?) {
@@ -841,8 +841,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 mediaCacheService.persistPlaylists(this@MyMusicService)
             }
             rebuildPlaylistShortIds()
-            notifyChildrenChanged(ROOT_ID)
-            notifyChildrenChanged(PLAYLISTS_ID)
+            notifyListChanged(ROOT_ID, "phone sent playlists")
+            notifyListChanged(PLAYLISTS_ID, "phone sent playlists")
         }
 
         private fun handleSetTrackVoiceIntro(extras: Bundle?) {
@@ -1271,7 +1271,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             .distinctBy { it.lowercase() }
             .take(MAX_SEARCH_HISTORY)
         persistSearchHistory(history)
-        notifyChildrenChanged(SEARCH_ID)
+        notifyListChanged(SEARCH_ID, "search recorded")
     }
 
     private fun readSearchHistory(): List<String> {
@@ -1901,7 +1901,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                         val progress: (Int, Int) -> Unit = { songsFound, _ ->
                             if (songsFound - lastNotify >= 200) {
                                 lastNotify = songsFound
-                                notifyChildrenChanged(SONGS_ALL_ID)
+                                notifyListChanged(SONGS_ALL_ID, "scan progress")
                             }
                         }
                         val scanStartedAt = System.currentTimeMillis()
@@ -1967,22 +1967,31 @@ class MyMusicService : MediaBrowserServiceCompat() {
         return true
     }
 
+    /**
+     * Tells Android Auto to fetch a list again, logging why. Compare with the onLoadChildren log
+     * line to see whether a list was refreshed while it was open (#570).
+     */
+    private fun notifyListChanged(parentId: String, reason: String) {
+        Log.d("MyMusicService", "notifyChildrenChanged($parentId) reason=$reason lastBrowsed=$lastBrowseParentId")
+        notifyChildrenChanged(parentId)
+    }
+
     private fun notifyLibraryListsChanged() {
-        notifyChildrenChanged(ROOT_ID)
-        notifyChildrenChanged(HOME_ID)
-        notifyChildrenChanged(SONGS_ID)
-        notifyChildrenChanged(SONGS_ALL_ID)
-        notifyChildrenChanged(PLAYLISTS_ID)
-        notifyChildrenChanged(ALBUMS_ID)
-        notifyChildrenChanged(GENRES_ID)
-        notifyChildrenChanged(ARTISTS_ID)
-        notifyChildrenChanged(DECADES_ID)
+        notifyListChanged(ROOT_ID, "hidden songs changed")
+        notifyListChanged(HOME_ID, "hidden songs changed")
+        notifyListChanged(SONGS_ID, "hidden songs changed")
+        notifyListChanged(SONGS_ALL_ID, "hidden songs changed")
+        notifyListChanged(PLAYLISTS_ID, "hidden songs changed")
+        notifyListChanged(ALBUMS_ID, "hidden songs changed")
+        notifyListChanged(GENRES_ID, "hidden songs changed")
+        notifyListChanged(ARTISTS_ID, "hidden songs changed")
+        notifyListChanged(DECADES_ID, "hidden songs changed")
         // Lists inside those, which the car may be showing: the smart playlists and the
         // list it last opened (an album, genre, letter and so on).
         for (smartId in SMART_PLAYLISTS_LEAVING_OUT_HIDDEN) {
-            notifyChildrenChanged(SMART_PLAYLIST_PREFIX + Uri.encode(smartId))
+            notifyListChanged(SMART_PLAYLIST_PREFIX + Uri.encode(smartId), "hidden songs changed")
         }
-        lastBrowseParentId?.let(::notifyChildrenChanged)
+        lastBrowseParentId?.let { notifyListChanged(it, "hidden songs changed") }
     }
 
     @VisibleForTesting
@@ -1992,14 +2001,14 @@ class MyMusicService : MediaBrowserServiceCompat() {
         mainHandler.post { publishRestoredState() }
         rebuildPlaylistShortIds()
         deliverPendingResults()
-        notifyChildrenChanged(ROOT_ID)
-        notifyChildrenChanged(HOME_ID)
-        notifyChildrenChanged(SONGS_ID)
-        notifyChildrenChanged(PLAYLISTS_ID)
-        notifyChildrenChanged(ALBUMS_ID)
-        notifyChildrenChanged(GENRES_ID)
-        notifyChildrenChanged(ARTISTS_ID)
-        notifyChildrenChanged(DECADES_ID)
+        notifyListChanged(ROOT_ID, "library loaded")
+        notifyListChanged(HOME_ID, "library loaded")
+        notifyListChanged(SONGS_ID, "library loaded")
+        notifyListChanged(PLAYLISTS_ID, "library loaded")
+        notifyListChanged(ALBUMS_ID, "library loaded")
+        notifyListChanged(GENRES_ID, "library loaded")
+        notifyListChanged(ARTISTS_ID, "library loaded")
+        notifyListChanged(DECADES_ID, "library loaded")
         if (refreshPending) {
             refreshPending = false
             refreshLibraryFromCache()
