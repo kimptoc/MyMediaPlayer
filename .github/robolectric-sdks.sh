@@ -51,7 +51,7 @@ check() {
   for jar in "$repo"/*/*.jar; do
     [[ -e "$jar" ]] || continue
     version=$(basename "$(dirname "$jar")")
-    if ! versions | grep -qxF "$version"; then
+    if ! grep -qxF "$version" <(versions); then
       echo "::error file=.github/robolectric-sdks.txt::The tests downloaded $version. Add it to .github/robolectric-sdks.txt so it is cached."
       missing=1
     fi
