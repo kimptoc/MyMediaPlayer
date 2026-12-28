@@ -1,0 +1,13 @@
+# The Android system files that the Robolectric tests run against, one version of
+# org.robolectric:android-all-instrumented per line. CI downloads and caches these before the tests.
+# Update this list when Robolectric is upgraded or a test uses another Android version;
+# the build fails and names the missing version if a test needs one that isn't here.
+
+# API 19: tests in :shared that don't set an sdk
+4.4_r1-robolectric-r2-i6
+# API 31
+12-robolectric-7732740-i6
+# API 33
+13-robolectric-9030017-i6
+# API 34
+14-robolectric-10818077-i6

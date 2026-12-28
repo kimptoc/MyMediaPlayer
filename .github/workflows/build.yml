@@ -29,8 +29,33 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug
 
+      # Robolectric otherwise downloads these during the tests, where one failed
+      # download fails every test after it.
+      - name: Restore Robolectric's Android files
+        id: robolectric-sdks
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-sdks-${{ hashFiles('.github/robolectric-sdks.txt') }}
+
+      - name: Download Robolectric's Android files
+        if: steps.robolectric-sdks.outputs.cache-hit != 'true'
+        run: .github/robolectric-sdks.sh fetch
+
+      # Saved before the tests, so a failing test doesn't lose the download.
+      - name: Save Robolectric's Android files
+        if: steps.robolectric-sdks.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric-sdks.outputs.cache-primary-key }}
+
       - name: Run unit tests
         run: ./gradlew test
+
+      - name: Check the tests downloaded no other Android files
+        if: success() || failure()
+        run: .github/robolectric-sdks.sh check
 
       - name: Publish test results
         uses: EnricoMi/publish-unit-test-result-action@v2
