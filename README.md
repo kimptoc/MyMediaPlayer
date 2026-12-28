@@ -34,6 +34,23 @@ Test by connecting real phone to PC using USB and run the desktop head unit to m
 cd $HOME/Library/Android/sdk/extras/google/auto
 ./desktop-head-unit --usb     # Scans USB; add --usb=DEVICE_ID if multiple
 
+### Download the app
+
+Each push to `main` that passes its tests makes a phone APK, kept for 3 days. Open the newest run in
+[Build & Test](https://github.com/kimptoc/MyMediaPlayer/actions/workflows/build.yml?query=branch%3Amain+event%3Apush)
+while signed in to GitHub, and download it from the run's summary.
+
+It's signed with the Android debug keystore stored in the `SIGNING_KEYSTORE_BASE64` repository secret.
+Android only installs an update signed with the same key as the installed app, so use the keystore from
+the computer that installed it. On that computer:
+
+```
+base64 < ~/.android/debug.keystore | gh secret set SIGNING_KEYSTORE_BASE64 --repo kimptoc/MyMediaPlayer
+```
+
+Never commit the keystore: anyone who has it can sign an update to your app. Without the secret, builds
+still run but have no APK to download.
+
 ### Demo mode
 
 Debug builds can show made-up songs, albums and playlists instead of your own, for taking
