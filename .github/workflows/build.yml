@@ -29,6 +29,10 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug
 
+      # In its own step because removing unused code can fail where the debug build passes.
+      - name: Build phone APK
+        run: ./gradlew :mobile:assemblePhone
+
       # Robolectric otherwise downloads these during the tests, where one failed
       # download fails every test after it.
       - name: Restore Robolectric's Android files
@@ -56,6 +60,38 @@ jobs:
       - name: Check the tests downloaded no other Android files
         if: success() || failure()
         run: .github/robolectric-sdks.sh check
+
+      # Only for main, after the tests pass. Pull requests never get the key.
+      - name: Sign phone APK
+        id: sign
+        if: github.event_name == 'push'
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$SIGNING_KEYSTORE_BASE64" ]; then
+            echo "::notice::No APK to download: the SIGNING_KEYSTORE_BASE64 secret isn't set. See the README."
+            exit 0
+          fi
+          apk="$RUNNER_TEMP/mymediaplayer-$GITHUB_RUN_NUMBER-${GITHUB_SHA::7}.apk"
+          .github/sign-apk.sh mobile/build/outputs/apk/phone/mobile-phone.apk "$apk"
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+
+      - name: Upload phone APK
+        id: upload
+        if: steps.sign.outputs.apk != ''
+        continue-on-error: true # A full storage allowance shouldn't fail the build.
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.sign.outputs.apk }}
+          archive: false # Download the APK itself rather than a zip.
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Link phone APK in the run summary
+        if: steps.upload.outputs.artifact-url != ''
+        env:
+          URL: ${{ steps.upload.outputs.artifact-url }}
+        run: echo "[Download the phone APK]($URL) (kept for 3 days, needs a GitHub sign-in)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish test results
         uses: EnricoMi/publish-unit-test-result-action@v2
