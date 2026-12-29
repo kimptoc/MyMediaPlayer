@@ -10,6 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
@@ -37,13 +38,21 @@ class NotificationIconTest {
             )
         )
 
-        val icon = BitmapFactory.decodeResource(service.resources, notification.smallIcon.resId)
-        val alphas = (0 until icon.width).flatMap { x ->
-            (0 until icon.height).map { y -> Color.alpha(icon.getPixel(x, y)) }
-        }
+        val sizes = mutableListOf<Int>()
+        for (density in listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")) {
+            RuntimeEnvironment.setQualifiers(density)
+            // Unscaled, so the size shows which density's file was read.
+            val options = BitmapFactory.Options().apply { inScaled = false }
+            val icon = BitmapFactory.decodeResource(service.resources, notification.smallIcon.resId, options)
+            val alphas = (0 until icon.width).flatMap { x ->
+                (0 until icon.height).map { y -> Color.alpha(icon.getPixel(x, y)) }
+            }
 
-        assertEquals("corner should be transparent", 0, alphas.first())
-        assertTrue("icon should have a visible shape", alphas.any { it == 255 })
-        assertTrue("icon should not be mostly solid", alphas.count { it > 127 } < alphas.size / 2)
+            sizes += icon.width
+            assertEquals("$density corner should be transparent", 0, alphas.first())
+            assertTrue("$density icon should have a visible shape", alphas.any { it == 255 })
+            assertTrue("$density icon should not be mostly solid", alphas.count { it > 127 } < alphas.size / 2)
+        }
+        assertEquals(listOf(24, 36, 48, 72, 96), sizes)
     }
 }
