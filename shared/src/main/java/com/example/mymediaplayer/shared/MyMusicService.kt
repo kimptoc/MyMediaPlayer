@@ -4142,7 +4142,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         val hasNext = playlistQueue.size > 1 && currentQueueIndex < playlistQueue.size - 1
 
         val builder = NotificationCompat.Builder(this, NOW_PLAYING_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(R.drawable.ic_stat_player)
             .setColor(0xFFFF9900.toInt())
             .setContentTitle(title)
             .setContentText(artist)
