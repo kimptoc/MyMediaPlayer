@@ -93,6 +93,7 @@ class MyMusicServiceRecentRootTest {
         assertEquals(1, items.size)
         assertEquals(MyMusicService.RECENT_ITEM_PREFIX + songs[2].uriString, items[0].mediaId)
         assertEquals("Song 3", items[0].description.title.toString())
+        assertEquals(CarIcon.TRACK.uri(restarted), items[0].description.iconUri)
         assertTrue(items[0].isPlayable)
     }
 

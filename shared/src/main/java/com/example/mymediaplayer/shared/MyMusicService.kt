@@ -1237,31 +1237,27 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
 
     override fun onSearch(query: String, extras: Bundle?, result: Result<MutableList<MediaItem>>) {
+        result.sendResult(searchForItems(query).toMutableList())
+    }
+
+    /** Runs a search from Android Auto's search box. Apart from [onSearch] because a test can't make its Result. */
+    @VisibleForTesting
+    internal fun searchForItems(query: String): List<MediaItem> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
             lastSearchQuery = null
             lastSearchResults = emptyList()
-            result.sendResult(mutableListOf())
-            return
+            return emptyList()
         }
         val start = SystemClock.elapsedRealtime()
         val matches = mediaCacheService.searchFiles(trimmed)
         lastSearchQuery = trimmed
         lastSearchResults = matches
         recordSearchQuery(trimmed)
-        val songIconUri = CarIcon.TRACK.uri(this)
-        val items = matches.map { fileInfo ->
-            val description = MediaDescriptionCompat.Builder()
-                .setMediaId(fileInfo.uriString)
-                .setTitle(fileInfo.cleanTitle)
-                .setSubtitle(fileInfo.artist)
-                .setIconUri(songIconUri)
-                .build()
-            MediaItem(description, MediaItem.FLAG_PLAYABLE)
-        }.toMutableList()
+        val items = buildSongItems(matches, CarIcon.TRACK.uri(this))
         val elapsed = SystemClock.elapsedRealtime() - start
         Log.d("MyMusicService", "onSearch($trimmed) -> ${items.size} in ${elapsed}ms")
-        result.sendResult(items)
+        return items
     }
 
     private fun recordSearchQuery(query: String) {
