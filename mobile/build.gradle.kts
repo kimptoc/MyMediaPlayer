@@ -52,7 +52,7 @@ android {
     }
 
     testOptions {
-        // CarIconProviderTest needs the merged manifest and drawables.
+        // CarIconProviderTest and PhoneLayoutTest need the merged manifest and drawables.
         unitTests.isIncludeAndroidResources = true
     }
 }
@@ -70,6 +70,8 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
+    // The empty activity that PhoneLayoutTest draws in; only debug builds have it.
+    debugImplementation(libs.compose.ui.test.manifest)
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -80,6 +82,8 @@ dependencies {
     implementation(libs.androidx.media)
     implementation(project(":shared"))
     implementation(libs.androidx.security.crypto)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.junit)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.robolectric)

@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.support.v4.media.session.PlaybackStateCompat
 import androidx.media.utils.MediaConstants
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -15,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -474,10 +476,14 @@ class MyMusicServiceTest {
         }
     }
 
-    /** Opens every list reachable from the home screen, plus a search, so no list can go back to drawable resources. */
+    /**
+     * Opens every list reachable from the top level, including past searches and the user's own
+     * playlist, so no list can lose its icons or go back to drawable resources.
+     */
     @Test
+    @Config(sdk = [33])
     fun everyBrowseList_usesTheColouredCarTiles() {
-        val service = Robolectric.buildService(MyMusicService::class.java).get()
+        val service = Robolectric.buildService(MyMusicService::class.java).create().get()
         // Enough Rock songs to be split into letters, and a few Jazz ones that are listed directly.
         repeat(600) { n ->
             val isJazz = n < 5
@@ -494,21 +500,35 @@ class MyMusicServiceTest {
                 )
             )
         }
+        val playlistUri = Uri.parse("content://test/road-trip.m3u")
+        shadowOf(service.contentResolver).registerInputStreamSupplier(playlistUri) {
+            "#EXTM3U\n#EXTINF:-1,Song 1\ncontent://test/song1\n".byteInputStream()
+        }
+        service.mediaCacheService.addPlaylist(PlaylistInfo(playlistUri.toString(), "Road trip.m3u"))
+        runBlocking { service.onLibraryLoaded() }
+        // Both are then listed as past searches.
+        assertTrue(service.searchForItems("Song").isNotEmpty())
+        assertTrue(service.searchForItems("no such song").isEmpty())
         val carIcons = CarIcon.entries.map { it.uri(service) }.toSet()
 
         val opened = mutableSetOf<String>()
         val songsSeenIn = mutableSetOf<String>()
         val iconsSeen = mutableSetOf<Uri>()
-        val toOpen = ArrayDeque(listOf(MyMusicService.ROOT_ID, "search_query:Song"))
+        val withoutIcon = mutableSetOf<String>()
+        val toOpen = ArrayDeque(listOf(MyMusicService.ROOT_ID))
         while (toOpen.isNotEmpty()) {
             val parentId = toOpen.removeFirst()
             if (!opened.add(parentId)) continue
             service.buildMediaItems(parentId).forEach { item ->
-                item.description.iconUri?.let { icon ->
-                    assertTrue("$parentId > ${item.mediaId}", icon in carIcons)
-                    iconsSeen += icon
+                val icon = item.description.iconUri
+                if (isMeantToHaveNoIcon(item.mediaId!!)) {
+                    assertNull("$parentId > ${item.mediaId}", icon)
+                    withoutIcon += item.mediaId!!
+                } else {
+                    assertTrue("$parentId > ${item.mediaId} has icon $icon", icon in carIcons)
+                    iconsSeen += icon!!
                     if (item.isPlayable) {
-                        assertEquals(CarIcon.TRACK.uri(service), icon)
+                        assertEquals("$parentId > ${item.mediaId}", CarIcon.TRACK.uri(service), icon)
                         songsSeenIn += parentId.substringBefore(':')
                     }
                 }
@@ -533,12 +553,41 @@ class MyMusicServiceTest {
         // Guards against passing because the lists were empty.
         assertEquals(
             setOf(
-                "search_query", "smart_playlist", "album", "artist", "genre", "decade",
+                "search_query", "playlist", "smart_playlist", "album", "artist", "genre", "decade",
                 "genre_song_letter", "decade_song_letter", "song_letter"
             ),
             songsSeenIn
         )
         assertEquals(carIcons, iconsSeen)
+        assertTrue("$withoutIcon", withoutIcon.containsAll(listOf("home", "search", "search_empty")))
+    }
+
+    /** The top-level tabs, [Play All] and [Shuffle], and the messages shown in place of search results. */
+    private fun isMeantToHaveNoIcon(mediaId: String): Boolean =
+        mediaId.startsWith("action:") ||
+            mediaId in setOf(MyMusicService.HOME_ID, MyMusicService.SEARCH_ID, "search_hint", "search_empty")
+
+    @Test
+    @Config(sdk = [33])
+    fun search_givesEverySongTheTrackTile() {
+        val service = Robolectric.buildService(MyMusicService::class.java).create().get()
+        listOf("One", "Two").forEach { name ->
+            service.mediaCacheService.addFile(
+                MediaFileInfo(
+                    uriString = "content://test/$name",
+                    displayName = "Song $name.mp3",
+                    sizeBytes = 1L,
+                    title = "Song $name",
+                    artist = "Artist $name"
+                )
+            )
+        }
+
+        val items = service.searchForItems(" song ")
+
+        assertEquals(setOf("Song One", "Song Two"), items.map { it.description.title.toString() }.toSet())
+        items.forEach { assertEquals(it.mediaId, CarIcon.TRACK.uri(service), it.description.iconUri) }
+        assertTrue(service.searchForItems("  ").isEmpty())
     }
 
     @Test
