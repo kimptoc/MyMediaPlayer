@@ -28,6 +28,16 @@ android {
                 "proguard-rules.pro"
             )
         }
+        // The small APK that main builds offer for download. It leaves out unused code, but keeps
+        // the debug build's demo mode and logging by using the debug version of :shared.
+        create("phone") {
+            initWith(getByName("release"))
+            matchingFallbacks += "debug"
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles("phone-rules.pro")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
@@ -44,6 +54,12 @@ android {
     testOptions {
         // CarIconProviderTest needs the merged manifest and drawables.
         unitTests.isIncludeAndroidResources = true
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("phone")) {
+        it.packaging.dex.useLegacyPackaging.set(true) // Compresses the code, for a smaller download.
     }
 }
 
