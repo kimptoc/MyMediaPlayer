@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: sign-apk.sh <input.apk> <output.apk>
-# Re-signs a debug APK with the key in SIGNING_KEYSTORE_BASE64, so that each download can update
+# Re-signs an APK with the key in SIGNING_KEYSTORE_BASE64, so that each download can update
 # the installed app without uninstalling it. The key is a base64-encoded Android debug keystore,
 # which always has the alias and password below: only the file itself is secret.
 set -euo pipefail

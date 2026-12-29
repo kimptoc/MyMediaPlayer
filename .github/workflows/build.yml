@@ -29,6 +29,10 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug
 
+      # In its own step because removing unused code can fail where the debug build passes.
+      - name: Build phone APK
+        run: ./gradlew :mobile:assemblePhone
+
       # Robolectric otherwise downloads these during the tests, where one failed
       # download fails every test after it.
       - name: Restore Robolectric's Android files
@@ -69,7 +73,7 @@ jobs:
             exit 0
           fi
           apk="$RUNNER_TEMP/mymediaplayer-$GITHUB_RUN_NUMBER-${GITHUB_SHA::7}.apk"
-          .github/sign-apk.sh mobile/build/outputs/apk/debug/mobile-debug.apk "$apk"
+          .github/sign-apk.sh mobile/build/outputs/apk/phone/mobile-phone.apk "$apk"
           echo "apk=$apk" >> "$GITHUB_OUTPUT"
 
       - name: Upload phone APK
