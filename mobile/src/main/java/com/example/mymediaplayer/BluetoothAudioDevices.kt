@@ -5,6 +5,11 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+
+/** How long to wait for Bluetooth to answer before going on with what has been found. */
+internal const val BLUETOOTH_ANSWER_TIMEOUT_MS = 3_000L
 
 /**
  * Finds the Bluetooth devices connected for music or calls, and passes them to [onResult] on the
@@ -17,6 +22,9 @@ import android.content.Context
 internal fun findConnectedAudioDevices(
     context: Context,
     adapter: BluetoothAdapter?,
+    askForProxy: (BluetoothProfile.ServiceListener, Int) -> Boolean = { listener, profile ->
+        adapter?.getProfileProxy(context, listener, profile) == true
+    },
     onResult: (List<BluetoothDevice>) -> Unit
 ) {
     val profiles = listOf(BluetoothProfile.A2DP, BluetoothProfile.HEADSET)
@@ -37,7 +45,9 @@ internal fun findConnectedAudioDevices(
 
             override fun onServiceDisconnected(disconnected: Int) = finish(profile)
         }
-        val asked = runCatching { adapter?.getProfileProxy(context, listener, profile) == true }.getOrDefault(false)
+        val asked = runCatching { askForProxy(listener, profile) }.getOrDefault(false)
         if (!asked) finish(profile)
     }
+    // Bluetooth may never answer, for example if it's turned off meanwhile.
+    Handler(Looper.getMainLooper()).postDelayed({ profiles.forEach(::finish) }, BLUETOOTH_ANSWER_TIMEOUT_MS)
 }

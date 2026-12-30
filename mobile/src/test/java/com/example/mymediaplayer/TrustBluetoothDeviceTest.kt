@@ -68,6 +68,22 @@ class TrustBluetoothDeviceTest {
     }
 
     @Test
+    fun goesOnWithoutAProfileThatNeverAnswers() {
+        val connected = device("00:11:22:33:44:55")
+        shadowOf(a2dp).addDevice(connected, BluetoothProfile.STATE_CONNECTED)
+        val results = mutableListOf<List<BluetoothDevice>>()
+
+        findConnectedAudioDevices(app, adapter, askForProxy = { listener, profile ->
+            if (profile == BluetoothProfile.A2DP) listener.onServiceConnected(profile, a2dp)
+            true
+        }) { results += it }
+        assertEquals(emptyList<List<BluetoothDevice>>(), results)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(BLUETOOTH_ANSWER_TIMEOUT_MS))
+
+        assertEquals(listOf(listOf(connected)), results)
+    }
+
+    @Test
     fun saysSoWhenBluetoothCannotBeAsked() {
         shadowOf(adapter).setProfileProxy(BluetoothProfile.A2DP, null)
         shadowOf(adapter).setProfileProxy(BluetoothProfile.HEADSET, null)

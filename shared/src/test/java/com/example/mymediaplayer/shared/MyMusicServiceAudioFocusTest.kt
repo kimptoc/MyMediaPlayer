@@ -102,6 +102,9 @@ class MyMusicServiceAudioFocusTest {
         service.onStartCommand(android.content.Intent(MyMusicService.ACTION_BT_AUTOPLAY), 0, 1)
 
         assertNotNull(shadowOf(service).lastForegroundNotification)
+        idle()
+        assertTrue("play was asked for, but the song is still waiting", service.isAwaitingAudioFocus())
+        assertNull(getField("mediaPlayer"))
     }
 
     @Test
