@@ -15,6 +15,8 @@ import com.example.mymediaplayer.shared.MyMusicService
 import com.example.mymediaplayer.shared.PlaylistInfo
 import com.example.mymediaplayer.shared.ScanContext
 import com.example.mymediaplayer.shared.PlaylistService
+import com.example.mymediaplayer.shared.SongMark
+import com.example.mymediaplayer.shared.SongMarks
 import com.example.mymediaplayer.shared.StorageProfile
 import android.provider.MediaStore
 import android.support.v4.media.session.PlaybackStateCompat
@@ -135,8 +137,6 @@ enum class AlbumSortMode(val label: String) {
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         private val PREFS_NAME get() = StorageProfile.name("mymediaplayer_prefs")
-        private const val KEY_FAVORITE_URIS = "favorite_uris"
-        private const val KEY_FLAGGED_URIS = "flagged_uris"
         private const val KEY_PLAY_COUNTS = "play_counts"
         private const val KEY_LAST_PLAYED_AT = "last_played_at"
         private const val KEY_SEARCH_HISTORY = "search_history"
@@ -180,18 +180,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState
 
+    /** Held here because Android only keeps a weak reference to it. */
+    private val songMarksListener = SongMarks.addListener(application, ::showSongMarks)
+
     init {
         val prefs = getApplication<Application>()
             .getSharedPreferences(PREFS_NAME, Application.MODE_PRIVATE)
-        val favorites = prefs.getStringSet(KEY_FAVORITE_URIS, emptySet())?.toSet() ?: emptySet()
-        val flagged = prefs.getStringSet(KEY_FLAGGED_URIS, emptySet())?.toSet() ?: emptySet()
         val rawPlayCounts = prefs.getString(KEY_PLAY_COUNTS, null)
         val rawLastPlayedAt = prefs.getString(KEY_LAST_PLAYED_AT, null)
         val searchHistory = decodeSearchHistory(prefs.getString(KEY_SEARCH_HISTORY, null))
 
         _uiState.value = _uiState.value.copy(
-            favoriteUris = favorites,
-            flaggedUris = flagged,
+            favoriteUris = SongMarks.read(application, SongMark.FAVORITE),
+            flaggedUris = SongMarks.read(application, SongMark.FLAG),
             search = _uiState.value.search.copy(previousSearchQueries = searchHistory)
         )
 
@@ -217,6 +218,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        SongMarks.removeListener(getApplication(), songMarksListener)
         recordSearchQuery(_uiState.value.search.searchQuery)
         super.onCleared()
         mediaCacheService.clearCache()
@@ -1331,31 +1333,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshSmartPlaylistSelection()
     }
 
+    // songMarksListener shows the change.
     fun toggleFlaggedUri(uriString: String) {
-        val current = _uiState.value
-        val updated = if (uriString in current.flaggedUris) {
-            current.flaggedUris - uriString
-        } else {
-            current.flaggedUris + uriString
-        }
-        _uiState.value = current.copy(flaggedUris = updated)
-        getApplication<Application>()
-            .getSharedPreferences(PREFS_NAME, Application.MODE_PRIVATE)
-            .edit { putStringSet(KEY_FLAGGED_URIS, updated) }
-        refreshSmartPlaylistSelection()
+        SongMarks.toggle(getApplication(), SongMark.FLAG, uriString)
     }
 
     fun toggleFavorite(uriString: String) {
-        val current = _uiState.value
-        val updated = if (uriString in current.favoriteUris) {
-            current.favoriteUris - uriString
-        } else {
-            current.favoriteUris + uriString
-        }
-        _uiState.value = current.copy(favoriteUris = updated)
-        getApplication<Application>()
-            .getSharedPreferences(PREFS_NAME, Application.MODE_PRIVATE)
-            .edit { putStringSet(KEY_FAVORITE_URIS, updated) }
+        SongMarks.toggle(getApplication(), SongMark.FAVORITE, uriString)
+    }
+
+    /** Shows the saved favorites and flags, which Android Auto's buttons change too (#541). */
+    private fun showSongMarks() {
+        val favorites = SongMarks.read(getApplication(), SongMark.FAVORITE)
+        val flagged = SongMarks.read(getApplication(), SongMark.FLAG)
+        _uiState.update { it.copy(favoriteUris = favorites, flaggedUris = flagged) }
         refreshSmartPlaylistSelection()
     }
 
