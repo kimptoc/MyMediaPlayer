@@ -3000,8 +3000,6 @@ class MyMusicService : MediaBrowserServiceCompat() {
 
     /** Logs [state] when it changes. Leaves out error messages, which name the song. */
     private fun logPlaybackState(state: Int) {
-        if (state == lastLoggedPlaybackState) return
-        lastLoggedPlaybackState = state
         val name = when (state) {
             PlaybackStateCompat.STATE_PLAYING -> "playing"
             PlaybackStateCompat.STATE_PAUSED -> "paused"
@@ -3010,7 +3008,12 @@ class MyMusicService : MediaBrowserServiceCompat() {
             PlaybackStateCompat.STATE_NONE -> "none"
             else -> state.toString()
         }
-        browseLog.add("playback state: $name")
+        // Called from the main thread and from background work.
+        synchronized(browseLog) {
+            if (state == lastLoggedPlaybackState) return
+            lastLoggedPlaybackState = state
+            browseLog.add("playback state: $name")
+        }
     }
 
     /**
