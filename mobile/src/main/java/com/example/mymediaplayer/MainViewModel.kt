@@ -17,6 +17,7 @@ import com.example.mymediaplayer.shared.moodSongs
 import com.example.mymediaplayer.shared.MediaCacheService
 import com.example.mymediaplayer.shared.MediaFileInfo
 import com.example.mymediaplayer.shared.MyMusicService
+import com.example.mymediaplayer.shared.PlayHistory
 import com.example.mymediaplayer.shared.PlaylistInfo
 import com.example.mymediaplayer.shared.ScanContext
 import com.example.mymediaplayer.shared.PlaylistService
@@ -26,6 +27,7 @@ import com.example.mymediaplayer.shared.StorageProfile
 import android.provider.MediaStore
 import android.support.v4.media.session.PlaybackStateCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -144,8 +146,6 @@ enum class AlbumSortMode(val label: String) {
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         private val PREFS_NAME get() = StorageProfile.name("mymediaplayer_prefs")
-        private const val KEY_PLAY_COUNTS = "play_counts"
-        private const val KEY_LAST_PLAYED_AT = "last_played_at"
         private const val KEY_SEARCH_HISTORY = "search_history"
         private const val MAX_SEARCH_HISTORY = 10
         const val SMART_PREFIX = "smart:"
@@ -191,12 +191,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Held here because Android only keeps a weak reference to it. */
     private val songMarksListener = SongMarks.addListener(application, ::showSongMarks)
+    private val playHistoryListener = PlayHistory.addListener(application, ::showPlayHistory)
+    private var playHistoryLoad: Job? = null
 
     init {
         val prefs = getApplication<Application>()
             .getSharedPreferences(PREFS_NAME, Application.MODE_PRIVATE)
-        val rawPlayCounts = prefs.getString(KEY_PLAY_COUNTS, null)
-        val rawLastPlayedAt = prefs.getString(KEY_LAST_PLAYED_AT, null)
         val searchHistory = decodeSearchHistory(prefs.getString(KEY_SEARCH_HISTORY, null))
 
         _uiState.value = _uiState.value.copy(
@@ -214,29 +214,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        viewModelScope.launch {
-            val (playCounts, lastPlayedAt) = try {
-                withContext(Dispatchers.IO) {
-                    val p = decodePlayCounts(rawPlayCounts)
-                    val l = decodeLastPlayedAt(rawLastPlayedAt)
-                    p to l
-                }
-            } catch (e: Exception) {
-                emptyMap<String, Int>() to emptyMap<String, Long>()
-            }
-
-            _uiState.update { currentState ->
-                currentState.copy(
-                    playCounts = playCounts,
-                    lastPlayedAt = lastPlayedAt,
-                    isPreferencesLoading = false
-                )
-            }
-        }
+        showPlayHistory()
     }
 
     override fun onCleared() {
         SongMarks.removeListener(getApplication(), songMarksListener)
+        PlayHistory.removeListener(getApplication(), playHistoryListener)
         recordSearchQuery(_uiState.value.search.searchQuery)
         super.onCleared()
         mediaCacheService.clearCache()
@@ -1362,6 +1345,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         SongMarks.toggle(getApplication(), SongMark.FAVORITE, uriString)
     }
 
+    /** Shows the play counts and times, which the playback service records (#585). */
+    private fun showPlayHistory() {
+        playHistoryLoad?.cancel()
+        playHistoryLoad = viewModelScope.launch {
+            val history = withContext(Dispatchers.IO) { PlayHistory.read(getApplication()) }
+            _uiState.update {
+                it.copy(
+                    playCounts = history.counts,
+                    lastPlayedAt = history.lastPlayedAt,
+                    isPreferencesLoading = false
+                )
+            }
+            refreshSmartPlaylistSelection()
+        }
+    }
+
     /** Shows the saved favorites and flags, which Android Auto's buttons change too (#541). */
     private fun showSongMarks() {
         val favorites = SongMarks.read(getApplication(), SongMark.FAVORITE)
@@ -1385,19 +1384,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         errorMessage: String? = null
     ) {
         val current = _uiState.value
-        var updatedPlayCounts = current.playCounts
-        var updatedLastPlayedAt = current.lastPlayedAt
-        if (
-            state == PlaybackStateCompat.STATE_PLAYING &&
-            !mediaId.isNullOrBlank() &&
-            mediaId != current.playback.currentMediaId
-        ) {
-            val next = (current.playCounts[mediaId] ?: 0) + 1
-            updatedPlayCounts = current.playCounts + (mediaId to next)
-            updatedLastPlayedAt = current.lastPlayedAt + (mediaId to System.currentTimeMillis())
-            persistPlayCounts(updatedPlayCounts)
-            persistLastPlayedAt(updatedLastPlayedAt)
-        }
         _uiState.value = current.copy(
             playback = current.playback.copy(
                 isPlaying = (state == PlaybackStateCompat.STATE_PLAYING),
@@ -1413,11 +1399,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 positionUpdatedAtElapsedMs = positionUpdatedAtElapsedMs,
                 playbackSpeed = playbackSpeed,
                 durationMs = if (state == PlaybackStateCompat.STATE_STOPPED) 0L else durationMs
-            ),
-            playCounts = updatedPlayCounts,
-            lastPlayedAt = updatedLastPlayedAt
+            )
         )
-        refreshSmartPlaylistSelection()
     }
 
     fun updateQueueState(queueTitle: String?, queueSize: Int, activeIndex: Int) {
@@ -1661,49 +1644,5 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 playlistSongs = smartPlaylistSongs(selected.uriString)
             )
         )
-    }
-
-    private fun persistPlayCounts(playCounts: Map<String, Int>) {
-        val encoded = playCounts.entries
-            .filter { it.key.isNotBlank() && it.value > 0 }
-            .joinToString("\n") { "${it.key}\t${it.value}" }
-        getApplication<Application>()
-            .getSharedPreferences(PREFS_NAME, Application.MODE_PRIVATE)
-            .edit { putString(KEY_PLAY_COUNTS, encoded) }
-    }
-
-    private fun persistLastPlayedAt(lastPlayedAt: Map<String, Long>) {
-        val encoded = lastPlayedAt.entries
-            .filter { it.key.isNotBlank() && it.value > 0L }
-            .joinToString("\n") { "${it.key}\t${it.value}" }
-        getApplication<Application>()
-            .getSharedPreferences(PREFS_NAME, Application.MODE_PRIVATE)
-            .edit { putString(KEY_LAST_PLAYED_AT, encoded) }
-    }
-
-    private fun decodePlayCounts(raw: String?): Map<String, Int> {
-        if (raw.isNullOrBlank()) return emptyMap()
-        val out = mutableMapOf<String, Int>()
-        raw.lineSequence().forEach { line ->
-            val split = line.split('\t', limit = 2)
-            if (split.size != 2) return@forEach
-            val uri = split[0].trim()
-            val count = split[1].trim().toIntOrNull() ?: return@forEach
-            if (uri.isNotEmpty() && count > 0) out[uri] = count
-        }
-        return out
-    }
-
-    private fun decodeLastPlayedAt(raw: String?): Map<String, Long> {
-        if (raw.isNullOrBlank()) return emptyMap()
-        val out = mutableMapOf<String, Long>()
-        raw.lineSequence().forEach { line ->
-            val split = line.split('\t', limit = 2)
-            if (split.size != 2) return@forEach
-            val uri = split[0].trim()
-            val value = split[1].trim().toLongOrNull() ?: return@forEach
-            if (uri.isNotEmpty() && value > 0L) out[uri] = value
-        }
-        return out
     }
 }

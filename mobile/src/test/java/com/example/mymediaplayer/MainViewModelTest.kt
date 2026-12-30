@@ -234,28 +234,6 @@ class MainViewModelTest {
     }
 
     @Test
-    fun updatePlaybackState_recordsPlayCountAndLastPlayedAt() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        clearPrefs(app)
-        val viewModel = MainViewModel(app)
-
-        viewModel.updatePlaybackState(
-            state = PlaybackStateCompat.STATE_PLAYING,
-            mediaId = "content://test/song1",
-            trackName = "Song One",
-            artistName = "Artist One",
-            positionMs = 10_000L,
-            positionUpdatedAtElapsedMs = 1_000L,
-            playbackSpeed = 1f,
-            durationMs = 180_000L
-        )
-        val state = viewModel.uiState.value
-
-        assertEquals(1, state.playCounts["content://test/song1"])
-        assertTrue((state.lastPlayedAt["content://test/song1"] ?: 0L) > 0L)
-    }
-
-    @Test
     fun selectPlaylist_notHeardRecently_prioritizesNeverPlayedThenOldestPlayed() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         clearPrefs(app)
