@@ -11,6 +11,14 @@ import android.support.v4.media.MediaBrowserCompat.MediaItem
  */
 internal class OpenedLists {
     private var openable = emptySet<String>()
+    private var showing: String? = null
+    private var completing: String? = null
+
+    /** Call just before Android Auto is asked to load [listId] again, for the rest of its rows. */
+    @Synchronized
+    fun askingForFullList(listId: String) {
+        completing = listId
+    }
 
     /**
      * Call with each list that is about to be sent. True if it was just opened from the last one,
@@ -18,6 +26,11 @@ internal class OpenedLists {
      */
     @Synchronized
     fun shouldStartWithFirstRow(listId: String, items: List<MediaItem>): Boolean {
+        // The rest of a list that has been left already mustn't replace the one now showing.
+        val isLeftList = completing == listId && showing != listId
+        completing = null
+        if (isLeftList) return false
+        showing = listId
         val justOpened = listId in openable
         // The top level holds the tabs, which are shown side by side and not opened from a list.
         openable = if (listId == MyMusicService.ROOT_ID) emptySet()
