@@ -1162,7 +1162,6 @@ class MyMusicService : MediaBrowserServiceCompat() {
         rootHints: Bundle?
     ): MediaBrowserServiceCompat.BrowserRoot? {
         val artSizeHint = rootHints?.getInt(MediaConstants.BROWSER_ROOT_HINTS_KEY_MEDIA_ART_SIZE_PIXELS) ?: 0
-        browseLog.add("onGetRoot from $clientPackageName uid=$clientUid artSizeHint=$artSizeHint")
 
         if (clientPackageName == ANDROID_AUTO_PACKAGE_NAME && !isForegroundPromoted) {
             startForegroundReady()
@@ -1174,6 +1173,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             Log.w("MyMusicService", "Rejecting connection from unauthorized package $clientPackageName")
             return null
         }
+        browseLog.add("onGetRoot from $clientPackageName uid=$clientUid artSizeHint=$artSizeHint")
 
         if (rootHints?.getBoolean(MediaBrowserServiceCompat.BrowserRoot.EXTRA_RECENT) == true) {
             // Only when there's something to resume; null tells the system there isn't.

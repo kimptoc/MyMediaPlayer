@@ -383,7 +383,8 @@ class MainActivity : ComponentActivity() {
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.w("MainActivity", "Could not copy the Android Auto log", e)
-                false
+                Toast.makeText(this@MainActivity, "Couldn't copy the Android Auto log", Toast.LENGTH_SHORT).show()
+                return@launch
             }
             if (!hasLog) {
                 Toast.makeText(this@MainActivity, "No Android Auto log yet", Toast.LENGTH_SHORT).show()

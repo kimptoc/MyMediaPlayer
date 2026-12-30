@@ -1,9 +1,12 @@
 package com.example.mymediaplayer.shared
 
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.Callable
@@ -22,8 +25,10 @@ class BrowseLog(
     private val directory: () -> File
 ) {
     private val executor = Executors.newSingleThreadExecutor { Thread(it, "BrowseLog").apply { isDaemon = true } }
-    private val current by lazy { File(directory(), "android-auto-log.txt") }
-    private val older by lazy { File(directory(), "android-auto-log.old.txt") }
+    private val folder by lazy { directory() }
+    // Demo mode keeps its own log, apart from the real one (#564).
+    private val current by lazy { File(folder, StorageProfile.name("android-auto-log.txt")) }
+    private val older by lazy { File(folder, StorageProfile.name("android-auto-log.old.txt")) }
 
     /** Writes [message] to the phone's log and to the file. */
     fun add(message: String) {
@@ -32,11 +37,12 @@ class BrowseLog(
         executor.execute {
             try {
                 if (current.length() >= maxBytes) {
-                    older.delete()
-                    current.renameTo(older)
+                    // Throws if it fails, so the file can't grow past its limit.
+                    Files.move(current.toPath(), older.toPath(), StandardCopyOption.REPLACE_EXISTING)
                 }
                 current.appendText("${TIME_FORMAT.format(time)} ${message.replace('\n', ' ')}\n")
-            } catch (e: IOException) {
+            } catch (e: Exception) {
+                // Whatever goes wrong here mustn't stop the music.
                 Log.w("MyMusicService", "Could not write the Android Auto log", e)
             }
         }
@@ -48,7 +54,7 @@ class BrowseLog(
      */
     @Throws(IOException::class)
     fun exportTo(target: File): Boolean = executor.submit(Callable {
-        val files = listOf(older, current).filter { it.length() > 0 }
+        val files = listOf(older, current).filter { it.isFile && it.length() > 0 }
         if (files.isEmpty()) return@Callable false
         target.parentFile?.mkdirs()
         target.outputStream().use { out -> files.forEach { file -> file.inputStream().use { it.copyTo(out) } } }
@@ -62,10 +68,18 @@ class BrowseLog(
         @Volatile
         private var instance: BrowseLog? = null
 
-        /** The app's one log, in its folder on shared storage so that adb can copy it too. */
+        /**
+         * The app's one log. It goes in the app's folder on shared storage, so that adb can copy
+         * it too, except before Android 11, where other apps could read it there.
+         */
         fun get(context: Context): BrowseLog = instance ?: synchronized(this) {
             val app = context.applicationContext
-            instance ?: BrowseLog { app.getExternalFilesDir(null) ?: app.filesDir }.also { instance = it }
+            instance ?: BrowseLog { logFolder(app) }.also { instance = it }
+        }
+
+        private fun logFolder(context: Context): File {
+            val shared = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) context.getExternalFilesDir(null) else null
+            return shared ?: context.filesDir
         }
     }
 }

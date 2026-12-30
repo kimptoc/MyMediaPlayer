@@ -67,6 +67,18 @@ class BrowseLogTest {
     }
 
     @Test
+    fun stopsGrowingWhenItCannotMoveTheFullFile() {
+        val older = File(folder.root, StorageProfile.name("android-auto-log.old.txt"))
+        File(older, "in the way").apply { parentFile!!.mkdirs() }.writeText("x")
+        val log = log(maxBytes = 300)
+
+        repeat(100) { log.add("line$it") }
+        exported(log)
+
+        assertTrue(File(folder.root, StorageProfile.name("android-auto-log.txt")).length() < 400)
+    }
+
+    @Test
     fun searchTextIsLeftOutOfListIds() {
         assertEquals("search_query:(hidden)", MyMusicService.listIdForLog("search_query:pat%20benatar"))
         assertEquals("album:Best%20Shots", MyMusicService.listIdForLog("album:Best%20Shots"))
