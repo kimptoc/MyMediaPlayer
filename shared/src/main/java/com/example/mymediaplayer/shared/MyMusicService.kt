@@ -3955,7 +3955,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             builder.addCustomAction(
                 CUSTOM_ACTION_FAVORITE,
                 if (isFavorite) "Remove from favorites" else "Add to favorites",
-                if (isFavorite) R.drawable.ic_favorite_filled else R.drawable.ic_favorite
+                if (isFavorite) R.drawable.ic_car_favorite_filled else R.drawable.ic_car_favorite
             )
         }
 
