@@ -122,8 +122,6 @@ class MyMusicService : MediaBrowserServiceCompat() {
         private const val KEY_RESUME_REPEAT_MODE = "resume_repeat_mode"
         private const val KEY_RESUME_QUEUE_SHUFFLED = "resume_queue_shuffled"
         private const val KEY_RESUME_QUEUE_FINISHED = "resume_queue_finished"
-        private const val KEY_PLAY_COUNTS = "play_counts"
-        private const val KEY_LAST_PLAYED_AT = "last_played_at"
         private const val KEY_TRACK_VOICE_INTRO_ENABLED = "track_voice_intro_enabled"
         /** How long before a track ends its outro and the next intro are generated. */
         @VisibleForTesting
@@ -1012,8 +1010,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
         mark("announcementPreGenerator built")
 
         SongMarks.moveFrom(getPrefs(this), this)
+        PlayHistory.moveFrom(getPrefs(this), this)
         songMarksListener = SongMarks.addListener(this, ::refreshMarkButtons)
-        mark("song marks ready")
+        mark("song marks and play history ready")
 
         MoodRatings.load(this)
         serviceScope.launch { MoodRatings.settled.collect { notifyMoodPlaylistsChanged() } }
@@ -2254,13 +2253,14 @@ class MyMusicService : MediaBrowserServiceCompat() {
         // prepares (#518 point 8). The song starts once both are done. Both run on the main thread.
         var enrichedFileInfo: MediaFileInfo? = null
         var prepared = false
+        var startsPartway = false
         fun startWhenReady() {
             val enriched = enrichedFileInfo ?: return
             if (!prepared || mediaPlayer !== player) return
             serviceScope.launch {
                 updateMetadata(enriched)
             }
-            maybeSpeakTrackIntroThenStart(enriched, player)
+            maybeSpeakTrackIntroThenStart(enriched, player, startsPartway)
         }
         try {
             val uri = Uri.parse(fileInfo.uriString)
@@ -2279,6 +2279,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                     val pending = pendingResumePositionMs
                     if (pending != null && pending > 0L) {
                         runCatching { seekTo(pending.toInt()) }
+                        startsPartway = true
                     }
                     pendingResumePositionMs = null
                     unduckIfNeeded()
@@ -2517,7 +2518,11 @@ class MyMusicService : MediaBrowserServiceCompat() {
         prepareAndStartMediaPlayer(fileInfo)
     }
 
-    private fun maybeSpeakTrackIntroThenStart(fileInfo: MediaFileInfo, preparedPlayer: MediaPlayer) {
+    private fun maybeSpeakTrackIntroThenStart(
+        fileInfo: MediaFileInfo,
+        preparedPlayer: MediaPlayer,
+        startsPartway: Boolean
+    ) {
         val onComplete: () -> Unit = {
             mainHandler.post {
                 if (mediaPlayer !== preparedPlayer) return@post
@@ -2531,6 +2536,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 runCatching {
                     preparedPlayer.start()
                     updatePlaybackState(PlaybackStateCompat.STATE_PLAYING)
+                    serviceScope.launch {
+                        PlayHistory.record(this@MyMusicService, fileInfo.uriString, startsPartway)
+                    }
                     savePlaybackSnapshot()
                 }.onFailure { error ->
                     Log.w("MyMusicService", "Failed to start playback after intro", error)
@@ -3800,18 +3808,14 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 all.sortedByDescending { it.addedAtMs ?: Long.MIN_VALUE }
             }
             SMART_PLAYLIST_MOST_PLAYED -> {
-                val playCounts = parsePlayCounts(
-                    getPrefs(this@MyMusicService).getString(KEY_PLAY_COUNTS, null)
-                )
+                val playCounts = PlayHistory.read(this).counts
                 all.asSequence().mapNotNull { file ->
                     val plays = playCounts[file.uriString] ?: 0
                     if (plays > 0) file to plays else null
                 }.sortedByDescending { it.second }.map { it.first }.toList()
             }
             SMART_PLAYLIST_NOT_HEARD_RECENTLY -> {
-                val lastPlayedAt = parseLongMap(
-                    getPrefs(this@MyMusicService).getString(KEY_LAST_PLAYED_AT, null)
-                )
+                val lastPlayedAt = PlayHistory.read(this).lastPlayedAt
                 all.sortedWith(
                     compareBy<MediaFileInfo> { lastPlayedAt[it.uriString] != null }
                         .thenBy { lastPlayedAt[it.uriString] ?: Long.MIN_VALUE }
@@ -3820,32 +3824,6 @@ class MyMusicService : MediaBrowserServiceCompat() {
             }
             else -> null
         }
-    }
-
-    private fun parsePlayCounts(raw: String?): Map<String, Int> {
-        if (raw.isNullOrBlank()) return emptyMap()
-        val out = mutableMapOf<String, Int>()
-        raw.lineSequence().forEach { line ->
-            val split = line.split('\t', limit = 2)
-            if (split.size != 2) return@forEach
-            val uri = split[0].trim()
-            val count = split[1].trim().toIntOrNull() ?: return@forEach
-            if (uri.isNotEmpty() && count > 0) out[uri] = count
-        }
-        return out
-    }
-
-    private fun parseLongMap(raw: String?): Map<String, Long> {
-        if (raw.isNullOrBlank()) return emptyMap()
-        val out = mutableMapOf<String, Long>()
-        raw.lineSequence().forEach { line ->
-            val split = line.split('\t', limit = 2)
-            if (split.size != 2) return@forEach
-            val key = split[0].trim()
-            val value = split[1].trim().toLongOrNull() ?: return@forEach
-            if (key.isNotEmpty() && value > 0L) out[key] = value
-        }
-        return out
     }
 
     private fun abandonAudioFocus() {
