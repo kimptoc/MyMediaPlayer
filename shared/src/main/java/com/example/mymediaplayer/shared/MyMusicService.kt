@@ -229,8 +229,13 @@ class MyMusicService : MediaBrowserServiceCompat() {
                                 is Long -> editor.putLong(key, value)
                                 is Float -> editor.putFloat(key, value)
                                 is Set<*> -> {
+                                    // Joined, not replaced: songs may have been marked in the car
+                                    // before this copy ran (#541).
                                     @Suppress("UNCHECKED_CAST")
-                                    editor.putStringSet(key, value as Set<String>)
+                                    editor.putStringSet(
+                                        key,
+                                        encryptedPrefs.getStringSet(key, null).orEmpty() + (value as Set<String>)
+                                    )
                                 }
                             }
                         }

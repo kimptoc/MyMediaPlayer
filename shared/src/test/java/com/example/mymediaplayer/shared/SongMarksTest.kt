@@ -19,6 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import java.io.File
 
 /** #541: favorites and flags shared by the phone and Android Auto, and errors for empty lists. */
 @RunWith(RobolectricTestRunner::class)
@@ -102,6 +103,32 @@ class SongMarksTest {
         SongMarks.toggle(context, SongMark.FLAG, "car")
         SongMarks.moveFrom(old, context)
         assertEquals(setOf("phone", "both"), SongMarks.read(context, SongMark.FLAG))
+    }
+
+    // The service's settings may already hold car marks when the phone's are first copied in.
+    @Test
+    @Config(
+        sdk = [34],
+        shadows = [
+            EncryptedPrefsManagerTest.ShadowEncryptedSharedPreferences::class,
+            EncryptedPrefsManagerTest.ShadowMasterKeyBuilder::class
+        ]
+    )
+    fun startingTheService_keepsCarAndPhoneMarks_whenThePhonesSettingsWereNeverCopied() {
+        EncryptedPrefsManager.createOrGet(context, "mymediaplayer_prefs_encrypted")!!
+            .edit().putStringSet("flagged_uris", setOf("car")).commit()
+        context.getSharedPreferences("mymediaplayer_prefs", Context.MODE_PRIVATE)
+            .edit().putStringSet("flagged_uris", setOf("phone")).commit()
+        File(context.applicationInfo.dataDir, "shared_prefs/mymediaplayer_prefs.xml").apply {
+            parentFile?.mkdirs()
+            createNewFile()
+        }
+
+        serviceShowing(song)
+
+        assertEquals(setOf("car", "phone"), SongMarks.read(context, SongMark.FLAG))
+        assertTrue(MyMusicService.getPrefs(context).getBoolean("migration_completed", false))
+        assertFalse(MyMusicService.getPrefs(context).contains("flagged_uris"))
     }
 
     @Test
