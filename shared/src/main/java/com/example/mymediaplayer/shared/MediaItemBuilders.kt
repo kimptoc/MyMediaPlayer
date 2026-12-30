@@ -103,6 +103,6 @@ internal fun shortenedListNote(shown: List<MediaItem>, all: List<MediaItem>): Me
             .setMediaId("list_shortened")
             .setTitle("Showing the first %,d of %,d".format(entries(shown), entries(all)))
             .build(),
-        MediaItem.FLAG_BROWSABLE
+        0 // Only a message. Android Auto 18.3 still opens it, as an empty list.
     )
 }
