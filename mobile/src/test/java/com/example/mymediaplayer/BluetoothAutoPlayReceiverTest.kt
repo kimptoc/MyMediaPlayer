@@ -8,7 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
+import com.example.mymediaplayer.shared.BrowseLog
 import com.example.mymediaplayer.shared.MyMusicService
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -30,6 +32,7 @@ class BluetoothAutoPlayReceiverTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        BrowseLog.resetForTesting()
         receiver = BluetoothAutoPlayReceiver()
         prefs = context.getSharedPreferences("mymediaplayer_prefs", Context.MODE_PRIVATE)
 
@@ -40,8 +43,19 @@ class BluetoothAutoPlayReceiverTest {
         prefs.edit()
             .putBoolean("bt_autoplay_enabled", true)
             .putStringSet("bt_autoplay_addresses", setOf(testAddress))
-            .putString("resume_media_uri", "content://media/test")
             .apply()
+
+        // The service keeps the song to resume in its own settings, not the phone app's.
+        val servicePrefs = context.getSharedPreferences("service_prefs", Context.MODE_PRIVATE)
+        servicePrefs.edit().putString("resume_media_uri", "content://media/test").apply()
+        setServicePrefs(servicePrefs)
+    }
+
+    @After
+    fun tearDown() = setServicePrefs(null)
+
+    private fun setServicePrefs(value: android.content.SharedPreferences?) {
+        MyMusicService::class.java.getDeclaredField("prefsInstance").apply { isAccessible = true }.set(null, value)
     }
 
     private fun createConnectedIntent(isBonded: Boolean = true): Intent {
@@ -68,6 +82,19 @@ class BluetoothAutoPlayReceiverTest {
         receiver.onReceive(context, intent)
 
         assertEquals("unbonded_device", prefs.getString("bt_last_reason", null))
+    }
+
+    @Test
+    fun `the log says why an untrusted device did not start playback, without naming it`() {
+        prefs.edit().remove("bt_autoplay_addresses").apply()
+
+        receiver.onReceive(context, createConnectedIntent())
+
+        val file = java.io.File(context.cacheDir, "log.txt")
+        assertTrue(BrowseLog.get(context).exportTo(file))
+        val log = file.readText()
+        assertTrue(log, log.contains("Bluetooth device connected, auto-play: untrusted_device"))
+        assertTrue(log, !log.contains(testAddress))
     }
 
     @Test
