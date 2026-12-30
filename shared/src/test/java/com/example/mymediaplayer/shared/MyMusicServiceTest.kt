@@ -22,6 +22,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 class MyMusicServiceTest {
 
+    @org.junit.After
+    fun forgetMoods() = MoodRatings.resetForTesting()
+
     @Before
     fun setup() {
         EncryptedPrefsManager.clearCacheForTesting()
@@ -500,6 +503,12 @@ class MyMusicServiceTest {
                 )
             )
         }
+        // Enough rated songs for both mood playlists to be listed.
+        MoodRatings.resetForTesting(
+            service.mediaCacheService.cachedFiles.take(20).withIndex().associate { (i, song) ->
+                moodKeyOf(song) to MoodScore(energy = if (i % 2 == 0) 90 else 20, positivity = 50)
+            }
+        )
         val playlistUri = Uri.parse("content://test/road-trip.m3u")
         shadowOf(service.contentResolver).registerInputStreamSupplier(playlistUri) {
             "#EXTM3U\n#EXTINF:-1,Song 1\ncontent://test/song1\n".byteInputStream()

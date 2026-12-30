@@ -344,6 +344,18 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 "(?:\\s+(?:(?:and|&)\\s+)?(?:music|songs?|hymns?|worship|playlist|tunes|hits|favou?rites))*" +
                 "(?:\\s+(?:on\\s+)?shuffled?)?$"
         )
+        // A request for a mood (#578): "calm music", "something energetic", "the energy playlist".
+        // A bare "calm" or "energy" stays a song search, as there are songs called that.
+        private val MOOD_WORDS = mapOf(
+            Mood.ENERGY to "(?:energy|energetic|high[ -]energy|upbeat|lively)",
+            Mood.CALM to "(?:calm|calming|relaxing|chilled|chill[ -]?out|chill|mellow)"
+        )
+        private val MOOD_QUERY_REGEXES = MOOD_WORDS.mapValues { (_, words) ->
+            Regex(
+                "^(?:something\\s+(?:more\\s+)?$words|(?:(?:all|my|some|the|of)\\s+)*$words" +
+                    "(?:\\s+(?:music|songs?|playlist|tunes|mix))+)(?:\\s+(?:on\\s+)?shuffled?)?$"
+            )
+        }
         private val secureRandom = SecureRandom()
     }
 
@@ -1002,6 +1014,10 @@ class MyMusicService : MediaBrowserServiceCompat() {
         SongMarks.moveFrom(getPrefs(this), this)
         songMarksListener = SongMarks.addListener(this, ::refreshMarkButtons)
         mark("song marks ready")
+
+        MoodRatings.load(this)
+        serviceScope.launch { MoodRatings.settled.collect { notifyMoodPlaylistsChanged() } }
+        mark("mood scores loading")
 
         restorePlaybackSnapshot()
         mark("restorePlaybackSnapshot done")
@@ -1725,7 +1741,10 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 icon = CarIcon.PLAYLISTS
             )
         }
-        val smartEntries = listOf(
+        val moods = Mood.entries.filter {
+            moodSongCount(mediaCacheService.moodCandidates, MoodRatings.scores.value, it) >= MIN_MOOD_SONGS
+        }
+        val smartEntries = (listOf(
             SMART_PLAYLIST_FAVORITES to "Favorites",
             SMART_PLAYLIST_FLAGGED to "Flagged",
             SMART_PLAYLIST_RECENTLY_ADDED to "Recently Added",
@@ -1733,7 +1752,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             SMART_PLAYLIST_NOT_HEARD_RECENTLY to "Haven't Heard In A While",
             SMART_PLAYLIST_CHRISTMAS to CHRISTMAS_PLAYLIST_TITLE,
             SMART_PLAYLIST_WORSHIP to WORSHIP_PLAYLIST_TITLE
-        ).map { smart ->
+        ) + moods.map { it.smartId to it.title }).map { smart ->
             PlaylistBrowseEntry(
                 mediaId = SMART_PLAYLIST_PREFIX + Uri.encode(smart.first),
                 title = smart.second,
@@ -2027,6 +2046,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
         mainHandler.post { publishRestoredState() }
         rebuildPlaylistShortIds()
         deliverPendingResults()
+        // Worked out here, off the main thread, so opening Playlists in the car doesn't wait for it.
+        mediaCacheService.moodCandidates
         notifyListChanged(ROOT_ID, "library loaded")
         notifyListChanged(HOME_ID, "library loaded")
         notifyListChanged(SONGS_ID, "library loaded")
@@ -2035,9 +2056,18 @@ class MyMusicService : MediaBrowserServiceCompat() {
         notifyListChanged(GENRES_ID, "library loaded")
         notifyListChanged(ARTISTS_ID, "library loaded")
         notifyListChanged(DECADES_ID, "library loaded")
+        MoodRatings.rateLibrary(this, mediaCacheService.cachedFiles)
         if (refreshPending) {
             refreshPending = false
             refreshLibraryFromCache()
+        }
+    }
+
+    /** Scores came in, so a mood playlist may have appeared or have different songs (#578). */
+    private fun notifyMoodPlaylistsChanged() {
+        notifyListChanged(PLAYLISTS_ID, "moods rated")
+        for (mood in Mood.entries) {
+            notifyListChanged(SMART_PLAYLIST_PREFIX + Uri.encode(mood.smartId), "moods rated")
         }
     }
 
@@ -3691,6 +3721,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             // Favorites leaves out while they're hidden (#546).
             CHRISTMAS_QUERY_REGEX.containsMatchIn(needle) -> SMART_PLAYLIST_CHRISTMAS
             WORSHIP_QUERY_REGEX.containsMatchIn(needle) -> SMART_PLAYLIST_WORSHIP
+            moodFromQuery(needle) != null -> moodFromQuery(needle)?.smartId
             needle.contains("favorite") -> SMART_PLAYLIST_FAVORITES
             needle.contains("recently added") || needle == "recent" || needle.contains(" recent") ->
                 SMART_PLAYLIST_RECENTLY_ADDED
@@ -3705,6 +3736,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
         }
     }
 
+    private fun moodFromQuery(needle: String): Mood? =
+        MOOD_QUERY_REGEXES.entries.firstOrNull { it.value.containsMatchIn(needle) }?.key
+
     private fun smartPlaylistTitleFromId(smartId: String): String {
         return when (smartId) {
             SMART_PLAYLIST_FAVORITES -> "Favorites"
@@ -3714,7 +3748,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             SMART_PLAYLIST_FLAGGED -> "Flagged"
             SMART_PLAYLIST_CHRISTMAS -> CHRISTMAS_PLAYLIST_TITLE
             SMART_PLAYLIST_WORSHIP -> WORSHIP_PLAYLIST_TITLE
-            else -> smartId
+            else -> Mood.fromSmartId(smartId)?.title ?: smartId
         }
     }
 
@@ -3741,6 +3775,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
             // Every hymn and worship song, hidden from the other lists or not (#548).
             return mediaCacheService.worshipFiles
                 .sortedWith(compareBy({ it.album.orEmpty().lowercase() }, { it.cleanTitle.lowercase() }))
+        }
+        Mood.fromSmartId(smartId)?.let { mood ->
+            return moodSongs(mediaCacheService.moodCandidates, MoodRatings.scores.value, mood, today())
         }
         // The queue stands in only before the library has loaded: once it has, an empty list
         // means every song is hidden, and the queue may be full of those hidden songs.
