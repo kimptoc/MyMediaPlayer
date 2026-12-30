@@ -462,6 +462,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     private val pendingResults =
         mutableMapOf<String, MutableList<MediaBrowserServiceCompat.Result<MutableList<MediaItem>>>>()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val openedLists = OpenedLists()
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady: Boolean = false
     private var ttsInitializing: Boolean = false
@@ -1263,12 +1264,13 @@ class MyMusicService : MediaBrowserServiceCompat() {
         lastBrowseParentId = parentId
         refreshLibraryHiding()
 
+        val isAndroidAuto = currentBrowserInfo.packageName == ANDROID_AUTO_PACKAGE_NAME
         if (shouldLoadChildrenAsync(parentId, mediaCacheService.hasAlbumArtistIndexes())) {
             result.detach()
             serviceScope.launch {
                 try {
                     if (needsMetadataIndexes(parentId)) ensureMetadataIndexes()
-                    sendList(parentId, buildMediaItems(parentId), result)
+                    sendOpenedList(parentId, buildMediaItems(parentId), isAndroidAuto, result)
                 } catch (e: Exception) {
                     Log.e("MyMusicService", "Failed to build media items for $parentId", e)
                     result.sendResult(mutableListOf())
@@ -1277,7 +1279,25 @@ class MyMusicService : MediaBrowserServiceCompat() {
             return
         }
 
-        sendList(parentId, buildMediaItems(parentId), result)
+        sendOpenedList(parentId, buildMediaItems(parentId), isAndroidAuto, result)
+    }
+
+    /** Sends a list, in two steps if Android Auto would otherwise open it part-way down (#570). */
+    private fun sendOpenedList(
+        listId: String,
+        items: List<MediaItem>,
+        isAndroidAuto: Boolean,
+        result: Result<MutableList<MediaItem>>
+    ) {
+        if (isAndroidAuto && openedLists.shouldStartWithFirstRow(listId, items)) {
+            sendList(listId, items.take(1), result)
+            mainHandler.postDelayed(
+                { notifyListChanged(listId, "first row sent") },
+                OpenedLists.FULL_LIST_DELAY_MS
+            )
+        } else {
+            sendList(listId, items, result)
+        }
     }
 
     /** Sends as much of a list as Android can carry. Playing it still uses every song (#587). */
