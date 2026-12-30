@@ -117,6 +117,20 @@ class MyMusicServiceAudioFocusTest {
     }
 
     @Test
+    fun bluetoothAutoPlay_showsItsNotificationEvenIfTheSongCannotStartYet() {
+        setFocusResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+
+        service.onStartCommand(android.content.Intent(MyMusicService.ACTION_BT_AUTOPLAY), 0, 1)
+
+        assertNotNull(shadowOf(service).lastForegroundNotification)
+        // Robolectric doesn't pass on the service's own play request, so make it here.
+        getCallback().onPlay()
+        idle()
+        assertTrue("the song is still waiting", service.isAwaitingAudioFocus())
+        assertNull(getField("mediaPlayer"))
+    }
+
+    @Test
     fun refusedFocus_stopsRetryingAfterLimit_butPlayStillResumes() {
         setFocusResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
 

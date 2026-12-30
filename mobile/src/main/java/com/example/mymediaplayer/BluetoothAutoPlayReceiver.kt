@@ -72,7 +72,8 @@ class BluetoothAutoPlayReceiver : BroadcastReceiver() {
             return
         }
 
-        val hasResumeTrack = !prefs.getString(KEY_RESUME_MEDIA_URI, null).isNullOrBlank()
+        // Saved by the service, whose settings are kept apart from the phone app's.
+        val hasResumeTrack = !MyMusicService.getPrefs(context).getString(KEY_RESUME_MEDIA_URI, null).isNullOrBlank()
         if (!hasResumeTrack) {
             record(context, prefs, "no_resume_track", address, name)
             return
