@@ -1099,6 +1099,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
         if (intent?.action == ACTION_KEEP_ALIVE) return START_NOT_STICKY
         if (intent?.action == ACTION_BT_AUTOPLAY) {
             session.controller.transportControls.play()
+            // The receiver may have had to start us as a foreground service, which must show its
+            // notification within seconds, however long the song takes to start.
+            if (mediaPlayer?.isPlaying != true) startForegroundReady()
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_MEDIA_PLAY_FROM_SEARCH) {

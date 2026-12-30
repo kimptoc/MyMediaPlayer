@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import com.example.mymediaplayer.shared.MyMusicService
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -40,8 +41,19 @@ class BluetoothAutoPlayReceiverTest {
         prefs.edit()
             .putBoolean("bt_autoplay_enabled", true)
             .putStringSet("bt_autoplay_addresses", setOf(testAddress))
-            .putString("resume_media_uri", "content://media/test")
             .apply()
+
+        // The service keeps the song to resume in its own settings, not the phone app's.
+        val servicePrefs = context.getSharedPreferences("service_prefs", Context.MODE_PRIVATE)
+        servicePrefs.edit().putString("resume_media_uri", "content://media/test").apply()
+        setServicePrefs(servicePrefs)
+    }
+
+    @After
+    fun tearDown() = setServicePrefs(null)
+
+    private fun setServicePrefs(value: android.content.SharedPreferences?) {
+        MyMusicService::class.java.getDeclaredField("prefsInstance").apply { isAccessible = true }.set(null, value)
     }
 
     private fun createConnectedIntent(isBonded: Boolean = true): Intent {
