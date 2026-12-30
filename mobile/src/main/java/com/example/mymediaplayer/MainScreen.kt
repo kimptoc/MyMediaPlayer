@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -67,6 +68,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1251,7 +1253,9 @@ private fun CategorySongsSection(
                 if (songs.isEmpty()) {
                     Text("No songs in $selectedLabel")
                 } else {
-                    LazyColumn {
+                    // A new album opened over this one, as from search, starts at the top (#570).
+                    val listState = key(selectedLabel) { rememberLazyListState() }
+                    LazyColumn(state = listState) {
                         if (isShortScreen) item { header() }
                         items(songs) { file ->
                             FileCard(
@@ -1537,6 +1541,8 @@ private fun SearchResultsActionRow(
 @Composable
 private fun SongsListSection(
     title: String,
+    // What the list is showing, such as its search or filters. When it changes, the list goes back to the top.
+    contentKey: String,
     songs: List<MediaFileInfo>,
     isPlaying: Boolean,
     isPlayingPlaylist: Boolean,
@@ -1588,7 +1594,8 @@ private fun SongsListSection(
         }
     }
     if (!isShortScreen) header()
-    LazyColumn {
+    val listState = key(contentKey) { rememberLazyListState() }
+    LazyColumn(state = listState) {
         // Scrolls away with the songs when there is little height.
         if (isShortScreen) item { header() }
         items(songs) { file ->
@@ -2970,6 +2977,7 @@ private fun SongsTabContent(
         } else {
             "${songsForTab.size} file(s) found"
         },
+        contentKey = "$selectedDecade|$songsFavoritesOnly",
         songs = songsForTab,
         favoriteUris = favoriteUris,
         isPlaying = false,
@@ -3262,6 +3270,7 @@ private fun MainScreenContent(
                     )
                     SongsListSection(
                         title = "Search Results (${visibleSearchResults.size})",
+                        contentKey = "${uiState.search.searchQuery}|$searchFavoritesOnly",
                         songs = visibleSearchResults,
                         favoriteUris = uiState.favoriteUris,
                         isPlaying = false,
