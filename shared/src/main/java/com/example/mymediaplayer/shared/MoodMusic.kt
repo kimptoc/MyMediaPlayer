@@ -43,8 +43,8 @@ private fun normalized(text: String): String =
  * copy of a song feels the same. With no artist, the album tells apart songs that share a title.
  */
 fun moodKeyOf(file: MediaFileInfo): String {
-    val artist = file.artist?.takeIf { it.isNotBlank() && it != "<unknown>" }
-    val owner = if (artist != null) normalized(artist) else "album:" + normalized(file.album.orEmpty())
+    val artist = file.artist?.let(::normalized)?.takeIf { it.isNotEmpty() && it != "<unknown>" }
+    val owner = artist ?: "album:" + normalized(file.album.orEmpty())
     return owner + "|" + normalized(file.cleanTitle)
 }
 

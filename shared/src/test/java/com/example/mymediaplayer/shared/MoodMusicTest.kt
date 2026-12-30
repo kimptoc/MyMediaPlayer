@@ -52,7 +52,7 @@ class MoodMusicTest {
 
     @Test
     fun songsWithNoArtistAreToldApartByAlbum() {
-        val songs = listOf(song("Angel", null, "One"), song("Angel", "<unknown>", "Two"), song("Angel", " ", "One"))
+        val songs = listOf(song("Angel", null, "One"), song("Angel", "<unknown>", "Two"), song("Angel", " <Unknown> ", "One"))
         assertEquals(2, moodCandidatesOf(songs).size)
     }
 

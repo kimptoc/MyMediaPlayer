@@ -70,7 +70,7 @@ class MyMusicServiceMoodTest {
         for (q in listOf("energetic music", "something energetic", "the energy playlist", "upbeat songs on shuffle")) {
             assertEquals(q, Mood.ENERGY.smartId, service.smartPlaylistIdFromQuery(q))
         }
-        for (q in listOf("calm music", "some relaxing songs", "something calm", "chill music", "something more mellow")) {
+        for (q in listOf("calm music", "some relaxing songs", "something calm", "chill music", "chill out music", "chillout mix", "something more mellow")) {
             assertEquals(q, Mood.CALM.smartId, service.smartPlaylistIdFromQuery(q))
         }
     }

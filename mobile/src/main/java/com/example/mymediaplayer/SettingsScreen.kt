@@ -213,8 +213,8 @@ private fun LibrarySection(
         )
         Text(
             text = "Fills the Energy and Calm playlists. Sends each song's title, artist, album and genre " +
-                "to Google once, using the Gemini key in AI Announcement Settings. When off, those " +
-                "playlists go by genre only.",
+                "to Google once, using the Gemini key in AI Announcement Settings. When off, no " +
+                "more songs are sent, and songs without a rating go by genre.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
@@ -235,6 +235,8 @@ internal fun moodRatingText(status: MoodRatingStatus): String? = when (status) {
     MoodRatingStatus.Idle -> null
     is MoodRatingStatus.Rating -> "Rated ${status.rated} of ${status.total} songs"
     MoodRatingStatus.Done -> "All songs rated"
+    is MoodRatingStatus.Partial ->
+        "Rated ${status.rated} of ${status.total} songs. The rest will be tried again next time the app opens."
     MoodRatingStatus.NoKey -> "Add a Gemini key in AI Announcement Settings to start"
     MoodRatingStatus.KeyRefused -> "Gemini refused the request. Check your Gemini key."
     MoodRatingStatus.Busy -> "Gemini's limit was reached. Rating carries on next time the app opens."

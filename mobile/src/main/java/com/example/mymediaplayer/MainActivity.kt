@@ -623,7 +623,14 @@ class MainActivity : ComponentActivity() {
     private fun setMoodRatingEnabled(enabled: Boolean) {
         moodRatingEnabled.value = enabled
         MoodRatings.setEnabled(this, enabled)
-        if (enabled) MoodRatings.rateLibrary(this, viewModel.uiState.value.scan.scannedFiles)
+        if (enabled) rateMoodsNow()
+    }
+
+    /** Rates the library as it stands, or once the scan that's going has finished. */
+    private fun rateMoodsNow() {
+        lastRatedLibrary = null
+        val scan = viewModel.uiState.value.scan
+        if (!scan.isScanning) rateMoodsIfNeeded(scan.scannedFiles)
     }
 
     private fun setupMediaBrowser() {
@@ -1350,7 +1357,7 @@ class MainActivity : ComponentActivity() {
             putString(ApiKeyStore.KEY_TTS_BACKEND, selectedBackend.storageValue)
         }
         // Rating may have been waiting for a Gemini key.
-        MoodRatings.rateLibrary(this, viewModel.uiState.value.scan.scannedFiles)
+        rateMoodsNow()
         lifecycleScope.launch {
             val (kiloResult, ttsResult) = ApiKeyStore.validateKeys(this@MainActivity)
             val kiloMsg = when (kiloResult) {

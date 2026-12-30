@@ -13,7 +13,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -23,6 +25,8 @@ sealed interface MoodRatingStatus {
     data object Idle : MoodRatingStatus
     data class Rating(val rated: Int, val total: Int) : MoodRatingStatus
     data object Done : MoodRatingStatus
+    /** Gemini left some songs out of its answers. */
+    data class Partial(val rated: Int, val total: Int) : MoodRatingStatus
     data object NoKey : MoodRatingStatus
     data object KeyRefused : MoodRatingStatus
     data object Busy : MoodRatingStatus
@@ -45,6 +49,8 @@ object MoodRatings {
     private val loadLock = Mutex()
     private var database: MoodDatabase? = null
     private var job: Job? = null
+    // The newest library to arrive while a run was going.
+    private var waiting: List<MediaFileInfo>? = null
 
     private val _scores = MutableStateFlow<Map<String, MoodScore>>(emptyMap())
     val scores: StateFlow<Map<String, MoodScore>> = _scores
@@ -85,31 +91,54 @@ object MoodRatings {
     }
 
     /**
-     * Rates the songs in [files] that have no score, if the user has turned that on. Does nothing
-     * while a run is going.
+     * Rates the songs in [files] that have no score, if the user has turned that on. While a
+     * run is going they wait for it to end.
      */
     @Synchronized
     fun rateLibrary(context: Context, files: List<MediaFileInfo>) {
         // Demo mode makes no network calls, and its songs are made up.
-        if (StorageProfile.isDemo || files.isEmpty() || job?.isActive == true || !isEnabled(context)) return
+        if (StorageProfile.isDemo || files.isEmpty() || !isEnabled(context)) return
+        if (job?.isActive == true) {
+            waiting = files
+            return
+        }
         val app = context.applicationContext
         job = scope.launch {
-            try {
-                _status.value = rate(app, files)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Mood rating stopped", e)
-                _status.value = MoodRatingStatus.Failed
+            var next: List<MediaFileInfo>? = files
+            while (next != null) {
+                val ended = try {
+                    rate(app, next)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Mood rating stopped", e)
+                    MoodRatingStatus.Failed
+                }
+                ensureActive()
+                _status.value = ended
+                _settled.emit(Unit)
+                next = nextLibrary(coroutineContext.job, ended)
             }
-            _settled.emit(Unit)
         }
+    }
+
+    /** The library that came in during the run that just [ended], or null to finish [run]. */
+    @Synchronized
+    private fun nextLibrary(run: Job, ended: MoodRatingStatus): List<MediaFileInfo>? {
+        if (job !== run) return null
+        val next = waiting
+        waiting = null
+        // With no key or connection, going straight on would only fail again.
+        if (next != null && (ended == MoodRatingStatus.Done || ended is MoodRatingStatus.Partial)) return next
+        job = null
+        return null
     }
 
     @Synchronized
     private fun stop() {
         job?.cancel()
         job = null
+        waiting = null
         _status.value = MoodRatingStatus.Idle
     }
 
@@ -130,7 +159,8 @@ object MoodRatings {
         }
         Log.i(TAG, "Mood rating ended: $outcome, $rated of ${songs.size} songs rated")
         return when (outcome) {
-            MoodRater.Outcome.FINISHED -> MoodRatingStatus.Done
+            MoodRater.Outcome.FINISHED ->
+                if (rated < songs.size) MoodRatingStatus.Partial(rated, songs.size) else MoodRatingStatus.Done
             MoodRater.Outcome.KEY_REFUSED -> MoodRatingStatus.KeyRefused
             MoodRater.Outcome.BUSY -> MoodRatingStatus.Busy
             MoodRater.Outcome.OFFLINE -> MoodRatingStatus.Offline

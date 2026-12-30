@@ -348,7 +348,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         // A bare "calm" or "energy" stays a song search, as there are songs called that.
         private val MOOD_WORDS = mapOf(
             Mood.ENERGY to "(?:energy|energetic|high[ -]energy|upbeat|lively)",
-            Mood.CALM to "(?:calm|calming|relaxing|chilled|chill|chillout|mellow)"
+            Mood.CALM to "(?:calm|calming|relaxing|chilled|chill[ -]?out|chill|mellow)"
         )
         private val MOOD_QUERY_REGEXES = MOOD_WORDS.mapValues { (_, words) ->
             Regex(
@@ -2046,6 +2046,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
         mainHandler.post { publishRestoredState() }
         rebuildPlaylistShortIds()
         deliverPendingResults()
+        // Worked out here, off the main thread, so opening Playlists in the car doesn't wait for it.
+        mediaCacheService.moodCandidates
         notifyListChanged(ROOT_ID, "library loaded")
         notifyListChanged(HOME_ID, "library loaded")
         notifyListChanged(SONGS_ID, "library loaded")
@@ -2054,8 +2056,6 @@ class MyMusicService : MediaBrowserServiceCompat() {
         notifyListChanged(GENRES_ID, "library loaded")
         notifyListChanged(ARTISTS_ID, "library loaded")
         notifyListChanged(DECADES_ID, "library loaded")
-        // Worked out here, off the main thread, so opening Playlists in the car doesn't wait for it.
-        mediaCacheService.moodCandidates
         MoodRatings.rateLibrary(this, mediaCacheService.cachedFiles)
         if (refreshPending) {
             refreshPending = false
