@@ -188,4 +188,18 @@ class MoodRaterTest {
         MoodRatings.joinForTesting()
         assertEquals(MoodRatingStatus.Partial(4, 5), MoodRatings.status.value)
     }
+
+    @Test
+    fun aKeyCorrectedDuringARefusedRunIsUsed() = runBlocking {
+        MoodRatings.setEnabled(app, true)
+        MoodRatings.rater = rater(403 to "{}", 200 to answer(row(0), row(1)))
+        val gate = java.util.concurrent.CountDownLatch(1)
+        MoodRatings.apiKeyOf = { gate.await(); "key" }
+        MoodRatings.rateLibrary(app, songs.take(2))
+        MoodRatings.rateLibrary(app, songs.take(2))
+        gate.countDown()
+        MoodRatings.joinForTesting()
+        assertEquals(MoodRatingStatus.Done, MoodRatings.status.value)
+        assertEquals(2, sent.size)
+    }
 }

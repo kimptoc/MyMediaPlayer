@@ -128,8 +128,11 @@ object MoodRatings {
         if (job !== run) return null
         val next = waiting
         waiting = null
-        // With no key or connection, going straight on would only fail again.
-        if (next != null && (ended == MoodRatingStatus.Done || ended is MoodRatingStatus.Partial)) return next
+        // With no connection or quota, going straight on would only fail again. After a missing or
+        // refused key it's worth one more try, as the user may have just saved a new one.
+        val hopeless = ended == MoodRatingStatus.Offline || ended == MoodRatingStatus.Busy ||
+            ended == MoodRatingStatus.Failed
+        if (next != null && !hopeless) return next
         job = null
         return null
     }
