@@ -1399,7 +1399,8 @@ private fun AlbumSearchResultsSection(
         style = MaterialTheme.typography.titleMedium
     )
     Spacer(modifier = Modifier.height(8.dp))
-    LazyColumn {
+    val listState = key(query) { rememberLazyListState() }
+    LazyColumn(state = listState) {
         items(albumHits) { hit ->
             AlbumSearchHitCard(
                 hit = hit,

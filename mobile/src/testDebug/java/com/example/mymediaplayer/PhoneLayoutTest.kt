@@ -209,6 +209,24 @@ class PhoneLayoutTest {
 
     @Test
     @Config(qualifiers = PORTRAIT_PHONE)
+    fun newAlbumSearch_startsAtTheTop() {
+        val albumSongs = songs.mapIndexed { i, song -> song.copy(album = "Album ${'A' + i}") }
+        fun searchFor(query: String) = library.copy(
+            scan = ScanState(scannedFiles = albumSongs),
+            library = library.library.copy(selectedTab = LibraryTab.Albums, albums = emptyList()),
+            search = SearchState(searchQuery = query, searchResults = albumSongs)
+        )
+        var state by mutableStateOf(searchFor("song"))
+        compose.setContent { TestMainScreen(state) }
+        scrollToLast("Album A")
+
+        state = searchFor("number")
+
+        compose.onNodeWithText("Album A").assertFullyVisible()
+    }
+
+    @Test
+    @Config(qualifiers = PORTRAIT_PHONE)
     fun songsTab_startsAtTheTopWhenTheFilterChanges() {
         compose.setContent { TestMainScreen(library.copy(favoriteUris = songs.map { it.uriString }.toSet())) }
         scrollToLastSong()
@@ -218,10 +236,13 @@ class PhoneLayoutTest {
         compose.onNodeWithText("Song number 1").assertFullyVisible()
     }
 
-    private fun scrollToLastSong() {
-        compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Song number 1")))
+    private fun scrollToLastSong() = scrollToLast("Song number 1")
+
+    /** Scrolls the list that starts with [firstItem] to its end. */
+    private fun scrollToLast(firstItem: String) {
+        compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText(firstItem)))
             .performScrollToIndex(songs.lastIndex)
-        compose.onNodeWithText("Song number 1").assertDoesNotExist()
+        compose.onNodeWithText(firstItem).assertDoesNotExist()
     }
 
     /** Unlike assertIsDisplayed, fails if any part is cut off. */
