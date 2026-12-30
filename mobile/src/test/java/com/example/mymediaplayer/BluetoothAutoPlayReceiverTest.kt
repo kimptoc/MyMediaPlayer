@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
+import com.example.mymediaplayer.shared.BrowseLog
 import com.example.mymediaplayer.shared.MyMusicService
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -31,6 +32,7 @@ class BluetoothAutoPlayReceiverTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        BrowseLog.resetForTesting()
         receiver = BluetoothAutoPlayReceiver()
         prefs = context.getSharedPreferences("mymediaplayer_prefs", Context.MODE_PRIVATE)
 
@@ -80,6 +82,19 @@ class BluetoothAutoPlayReceiverTest {
         receiver.onReceive(context, intent)
 
         assertEquals("unbonded_device", prefs.getString("bt_last_reason", null))
+    }
+
+    @Test
+    fun `the log says why an untrusted device did not start playback, without naming it`() {
+        prefs.edit().remove("bt_autoplay_addresses").apply()
+
+        receiver.onReceive(context, createConnectedIntent())
+
+        val file = java.io.File(context.cacheDir, "log.txt")
+        assertTrue(BrowseLog.get(context).exportTo(file))
+        val log = file.readText()
+        assertTrue(log, log.contains("Bluetooth device connected, auto-play: untrusted_device"))
+        assertTrue(log, !log.contains(testAddress))
     }
 
     @Test

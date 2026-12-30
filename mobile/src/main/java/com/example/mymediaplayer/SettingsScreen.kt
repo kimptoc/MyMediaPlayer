@@ -71,6 +71,7 @@ fun SettingsScreen(
     onClearTrustedBluetoothDevices: () -> Unit,
     onRefreshBluetoothDiagnostics: () -> Unit,
     onChoosePlaylistSaveFolder: () -> Unit,
+    onShareBrowseLog: () -> Unit,
     onBack: () -> Unit
 ) {
     val (showCloudAnnouncementSettingsDialog, setShowCloudAnnouncementSettingsDialog) = remember { mutableStateOf(false) }
@@ -101,7 +102,8 @@ fun SettingsScreen(
                 onRefreshBluetoothDiagnostics()
                 setShowBluetoothDiagnosticsDialog(true)
             },
-            onChoosePlaylistSaveFolder = onChoosePlaylistSaveFolder
+            onChoosePlaylistSaveFolder = onChoosePlaylistSaveFolder,
+            onShareBrowseLog = onShareBrowseLog
         )
     }
 
@@ -589,7 +591,8 @@ private fun SettingsScreenContent(
     onAddCurrentBluetoothDevice: () -> Unit,
     onShowManageTrustedBluetoothDialog: () -> Unit,
     onShowBluetoothDiagnosticsDialog: () -> Unit,
-    onChoosePlaylistSaveFolder: () -> Unit
+    onChoosePlaylistSaveFolder: () -> Unit,
+    onShareBrowseLog: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -631,5 +634,14 @@ private fun SettingsScreenContent(
         StorageSection(
             onChoosePlaylistSaveFolder = onChoosePlaylistSaveFolder
         )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        SettingsSection(title = "Troubleshooting") {
+            SettingsClickRow(
+                label = "Share Android Auto Log",
+                onClick = onShareBrowseLog
+            )
+        }
     }
 }
