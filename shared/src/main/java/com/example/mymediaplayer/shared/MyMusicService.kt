@@ -462,6 +462,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
     private val pendingResults =
         mutableMapOf<String, MutableList<MediaBrowserServiceCompat.Result<MutableList<MediaItem>>>>()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val openedLists = OpenedLists()
+    private val fullListToken = Any()
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady: Boolean = false
     private var ttsInitializing: Boolean = false
@@ -1102,6 +1104,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         songMarksListener?.let { SongMarks.removeListener(this, it) }
         songMarksListener = null
         browseLog.add("service destroyed")
+        mainHandler.removeCallbacksAndMessages(fullListToken)
         cancelMissingSkip()
         savePlaybackSnapshot(positionMsOverride = positionToSaveMs())
         // Gets a pending queue write onto disk before the process might be killed; returns at
@@ -1263,12 +1266,13 @@ class MyMusicService : MediaBrowserServiceCompat() {
         lastBrowseParentId = parentId
         refreshLibraryHiding()
 
+        val isAndroidAuto = currentBrowserInfo.packageName == ANDROID_AUTO_PACKAGE_NAME
         if (shouldLoadChildrenAsync(parentId, mediaCacheService.hasAlbumArtistIndexes())) {
             result.detach()
             serviceScope.launch {
                 try {
                     if (needsMetadataIndexes(parentId)) ensureMetadataIndexes()
-                    sendList(parentId, buildMediaItems(parentId), result)
+                    sendOpenedList(parentId, buildMediaItems(parentId), isAndroidAuto, result::sendResult)
                 } catch (e: Exception) {
                     Log.e("MyMusicService", "Failed to build media items for $parentId", e)
                     result.sendResult(mutableListOf())
@@ -1277,20 +1281,50 @@ class MyMusicService : MediaBrowserServiceCompat() {
             return
         }
 
-        sendList(parentId, buildMediaItems(parentId), result)
+        sendOpenedList(parentId, buildMediaItems(parentId), isAndroidAuto, result::sendResult)
+    }
+
+    /** Sends a list, in two steps if Android Auto would otherwise open it part-way down (#570). */
+    @VisibleForTesting
+    internal fun sendOpenedList(
+        listId: String,
+        items: List<MediaItem>,
+        isAndroidAuto: Boolean,
+        send: (MutableList<MediaItem>) -> Unit
+    ) {
+        if (isAndroidAuto && openedLists.shouldStartWithFirstRow(listId, items)) {
+            sendList(listId, items.take(1), send)
+            // Always sent, even if another list has been loaded since: Android Auto may only have been
+            // preparing that one, and must not be left showing a single row.
+            mainHandler.postAtTime(
+                {
+                    openedLists.askingForFullList(listId)
+                    notifyListChanged(listId, "first row sent")
+                    mainHandler.postAtTime(
+                        openedLists::stopWaitingForFullList,
+                        fullListToken,
+                        SystemClock.uptimeMillis() + OpenedLists.RELOAD_WAIT_MS
+                    )
+                },
+                fullListToken,
+                SystemClock.uptimeMillis() + OpenedLists.FULL_LIST_DELAY_MS
+            )
+        } else {
+            sendList(listId, items, send)
+        }
     }
 
     /** Sends as much of a list as Android can carry. Playing it still uses every song (#587). */
-    private fun sendList(listId: String, items: List<MediaItem>, vararg results: Result<MutableList<MediaItem>>) {
+    private fun sendList(listId: String, items: List<MediaItem>, send: (MutableList<MediaItem>) -> Unit) {
         val (sent, bytes) = fitToSend(items)
         val shortened = if (sent.size < items.size) " shortened from ${items.size}" else ""
         browseLog.add("sending ${listIdForLog(listId)}: ${sent.size} items, $bytes bytes$shortened")
         val shown = if (sent.size < items.size) sent + shortenedListNote(sent, items) else sent
-        for (result in results) result.sendResult(shown.toMutableList())
+        send(shown.toMutableList())
     }
 
     override fun onSearch(query: String, extras: Bundle?, result: Result<MutableList<MediaItem>>) {
-        sendList(SEARCH_ID, searchForItems(query), result)
+        sendList(SEARCH_ID, searchForItems(query), result::sendResult)
     }
 
     /** Runs a search from Android Auto's search box. Apart from [onSearch] because a test can't make its Result. */
@@ -2076,7 +2110,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
             }
 
         for ((parentId, results) in pending) {
-            sendList(parentId, buildMediaItems(parentId), *results.toTypedArray())
+            sendList(parentId, buildMediaItems(parentId)) { items ->
+                results.forEach { it.sendResult(items.toMutableList()) }
+            }
         }
     }
 
