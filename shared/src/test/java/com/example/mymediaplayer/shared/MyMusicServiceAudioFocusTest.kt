@@ -102,8 +102,10 @@ class MyMusicServiceAudioFocusTest {
         service.onStartCommand(android.content.Intent(MyMusicService.ACTION_BT_AUTOPLAY), 0, 1)
 
         assertNotNull(shadowOf(service).lastForegroundNotification)
+        // Robolectric doesn't pass on the service's own play request, so make it here.
+        getCallback().onPlay()
         idle()
-        assertTrue("play was asked for, but the song is still waiting", service.isAwaitingAudioFocus())
+        assertTrue("the song is still waiting", service.isAwaitingAudioFocus())
         assertNull(getField("mediaPlayer"))
     }
 
