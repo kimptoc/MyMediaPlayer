@@ -89,6 +89,10 @@ import androidx.compose.ui.unit.dp
 import com.example.mymediaplayer.shared.CHRISTMAS_PLAYLIST_TITLE
 import com.example.mymediaplayer.shared.LibraryHiding
 import com.example.mymediaplayer.shared.WORSHIP_PLAYLIST_TITLE
+import com.example.mymediaplayer.shared.MIN_MOOD_SONGS
+import com.example.mymediaplayer.shared.Mood
+import com.example.mymediaplayer.shared.moodCandidatesOf
+import com.example.mymediaplayer.shared.moodSongCount
 import com.example.mymediaplayer.shared.inDecadeLists
 import com.example.mymediaplayer.shared.isChristmasMusic
 import com.example.mymediaplayer.shared.isWorshipMusic
@@ -3344,7 +3348,15 @@ private fun MainScreenContent(
                     )
                 }
                 LibraryTab.Playlists -> {
+                    val moodCandidates = remember(allMusicFiles) { moodCandidatesOf(allMusicFiles) }
+                    // The moods with enough songs to be worth listing (#578).
+                    val moodCounts = remember(moodCandidates, uiState.moodScores) {
+                        Mood.entries
+                            .associateWith { moodSongCount(moodCandidates, uiState.moodScores, it) }
+                            .filterValues { it >= MIN_MOOD_SONGS }
+                    }
                     val smartPlaylists = remember(
+                        moodCounts.keys,
                         uiState.favoriteUris,
                         uiState.flaggedUris,
                         uiState.playCounts,
@@ -3380,7 +3392,12 @@ private fun MainScreenContent(
                                 uriString = MainViewModel.SMART_WORSHIP,
                                 displayName = "$WORSHIP_PLAYLIST_TITLE.m3u"
                             )
-                        )
+                        ) + moodCounts.keys.map { mood ->
+                            PlaylistInfo(
+                                uriString = MainViewModel.smartUriOf(mood),
+                                displayName = "${mood.title}.m3u"
+                            )
+                        }
                     }
                     val christmasCount = remember(allMusicFiles) { allMusicFiles.count(::isChristmasMusic) }
                     val worshipCount = remember(allMusicFiles) { allMusicFiles.count(::isWorshipMusic) }
@@ -3388,6 +3405,7 @@ private fun MainScreenContent(
                         musicFiles,
                         christmasCount,
                         worshipCount,
+                        moodCounts,
                         uiState.favoriteUris,
                         uiState.flaggedUris,
                         uiState.playCounts,
@@ -3400,7 +3418,8 @@ private fun MainScreenContent(
                             favoriteUris = uiState.favoriteUris,
                             flaggedUris = uiState.flaggedUris,
                             playCounts = uiState.playCounts
-                        ) + uiState.playlist.playlistSongCounts
+                        ) + moodCounts.mapKeys { (mood, _) -> MainViewModel.smartUriOf(mood) } +
+                            uiState.playlist.playlistSongCounts
                     }
                     PlaylistsSection(
                         playlists = uiState.scan.discoveredPlaylists + smartPlaylists,

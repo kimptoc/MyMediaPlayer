@@ -40,6 +40,7 @@ import com.example.mymediaplayer.shared.ChristmasVisibility
 import com.example.mymediaplayer.shared.shouldHideChristmas
 import com.example.mymediaplayer.shared.LibraryHiding
 import com.example.mymediaplayer.shared.WorshipVisibility
+import com.example.mymediaplayer.shared.MoodRatings
 import com.example.mymediaplayer.shared.shouldHideWorship
 import com.example.mymediaplayer.shared.MediaCacheService
 import com.example.mymediaplayer.shared.MyMusicService
@@ -152,6 +153,8 @@ class MainActivity : ComponentActivity() {
     private val trackVoiceOutroEnabled = mutableStateOf(false)
     private val christmasVisibility = mutableStateOf(ChristmasVisibility.DEFAULT)
     private val worshipVisibility = mutableStateOf(WorshipVisibility.DEFAULT)
+    private val moodRatingEnabled = mutableStateOf(false)
+    private var lastRatedLibrary: List<com.example.mymediaplayer.shared.MediaFileInfo>? = null
     private val cloudAnnouncementKiloKey = mutableStateOf("")
     private val cloudAnnouncementTtsKey = mutableStateOf("")
     private val cloudAnnouncementGeminiKey = mutableStateOf("")
@@ -346,6 +349,9 @@ class MainActivity : ComponentActivity() {
             onSetChristmasVisibility = ::setChristmasVisibility,
             worshipVisibility = worshipVisibility.value,
             onSetWorshipVisibility = ::setWorshipVisibility,
+            moodRatingEnabled = moodRatingEnabled.value,
+            moodRatingStatus = MoodRatings.status.collectAsState().value,
+            onSetMoodRatingEnabled = ::setMoodRatingEnabled,
             cloudAnnouncementKiloKey = cloudAnnouncementKiloKey.value,
             cloudAnnouncementTtsKey = cloudAnnouncementTtsKey.value,
             cloudAnnouncementGeminiKey = cloudAnnouncementGeminiKey.value,
@@ -598,12 +604,26 @@ class MainActivity : ComponentActivity() {
                 // Send the library once a scan has finished, not at each progress update.
                 if (state.scan.scannedFiles.isNotEmpty() && !state.scan.isScanning) {
                     sendFilesToServiceIfNeeded(state.scan.scannedFiles)
+                    rateMoodsIfNeeded(state.scan.scannedFiles)
                 }
                 if (state.scan.discoveredPlaylists.isNotEmpty()) {
                     sendPlaylistsToServiceIfNeeded(state.scan.discoveredPlaylists)
                 }
             }
         }
+    }
+
+    /** Rates a newly scanned library's songs for the mood playlists, if that's turned on (#578). */
+    private fun rateMoodsIfNeeded(files: List<com.example.mymediaplayer.shared.MediaFileInfo>) {
+        if (files === lastRatedLibrary) return
+        lastRatedLibrary = files
+        MoodRatings.rateLibrary(this, files)
+    }
+
+    private fun setMoodRatingEnabled(enabled: Boolean) {
+        moodRatingEnabled.value = enabled
+        MoodRatings.setEnabled(this, enabled)
+        if (enabled) MoodRatings.rateLibrary(this, viewModel.uiState.value.scan.scannedFiles)
     }
 
     private fun setupMediaBrowser() {
@@ -631,6 +651,7 @@ class MainActivity : ComponentActivity() {
             getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(KEY_WORSHIP_VISIBILITY, null)
         )
         applyHidingToLibrary()
+        moodRatingEnabled.value = MoodRatings.isEnabled(this)
         val encryptedPrefs = com.example.mymediaplayer.shared.ApiKeyStore.getPrefs(this)
         cloudAnnouncementKiloKey.value = encryptedPrefs
             ?.getString(com.example.mymediaplayer.shared.ApiKeyStore.KEY_KILO, "") ?: ""
@@ -1328,6 +1349,8 @@ class MainActivity : ComponentActivity() {
             putString(ApiKeyStore.KEY_GEMINI, gemini)
             putString(ApiKeyStore.KEY_TTS_BACKEND, selectedBackend.storageValue)
         }
+        // Rating may have been waiting for a Gemini key.
+        MoodRatings.rateLibrary(this, viewModel.uiState.value.scan.scannedFiles)
         lifecycleScope.launch {
             val (kiloResult, ttsResult) = ApiKeyStore.validateKeys(this@MainActivity)
             val kiloMsg = when (kiloResult) {

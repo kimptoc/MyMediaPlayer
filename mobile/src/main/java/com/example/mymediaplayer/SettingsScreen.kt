@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.mymediaplayer.shared.ChristmasVisibility
 import com.example.mymediaplayer.shared.WorshipVisibility
+import com.example.mymediaplayer.shared.MoodRatingStatus
 import com.example.mymediaplayer.shared.TtsBackend
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,6 +56,9 @@ fun SettingsScreen(
     onSetChristmasVisibility: (ChristmasVisibility) -> Unit,
     worshipVisibility: WorshipVisibility,
     onSetWorshipVisibility: (WorshipVisibility) -> Unit,
+    moodRatingEnabled: Boolean,
+    moodRatingStatus: MoodRatingStatus,
+    onSetMoodRatingEnabled: (Boolean) -> Unit,
     cloudAnnouncementKiloKey: String,
     cloudAnnouncementTtsKey: String,
     cloudAnnouncementGeminiKey: String,
@@ -94,6 +98,9 @@ fun SettingsScreen(
             onSetChristmasVisibility = onSetChristmasVisibility,
             worshipVisibility = worshipVisibility,
             onSetWorshipVisibility = onSetWorshipVisibility,
+            moodRatingEnabled = moodRatingEnabled,
+            moodRatingStatus = moodRatingStatus,
+            onSetMoodRatingEnabled = onSetMoodRatingEnabled,
             bluetoothAutoPlayEnabled = bluetoothAutoPlayEnabled,
             onToggleBluetoothAutoPlay = onToggleBluetoothAutoPlay,
             onAddCurrentBluetoothDevice = onAddCurrentBluetoothDevice,
@@ -171,7 +178,10 @@ private fun LibrarySection(
     christmasVisibility: ChristmasVisibility,
     onSetChristmasVisibility: (ChristmasVisibility) -> Unit,
     worshipVisibility: WorshipVisibility,
-    onSetWorshipVisibility: (WorshipVisibility) -> Unit
+    onSetWorshipVisibility: (WorshipVisibility) -> Unit,
+    moodRatingEnabled: Boolean,
+    moodRatingStatus: MoodRatingStatus,
+    onSetMoodRatingEnabled: (Boolean) -> Unit
 ) {
     SettingsSection(title = "Library") {
         HiddenSongsChoice(
@@ -193,7 +203,43 @@ private fun LibrarySection(
             label = { it.displayName },
             onSelect = onSetWorshipVisibility
         )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        SettingsToggleRow(
+            label = "Rate song moods with Gemini",
+            checked = moodRatingEnabled,
+            onCheckedChange = onSetMoodRatingEnabled
+        )
+        Text(
+            text = "Fills the Energy and Calm playlists. Sends each song's title, artist, album and genre " +
+                "to Google once, using the Gemini key in AI Announcement Settings. When off, those " +
+                "playlists go by genre only.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+        )
+        if (moodRatingEnabled) {
+            moodRatingText(moodRatingStatus)?.let { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                )
+            }
+        }
     }
+}
+
+internal fun moodRatingText(status: MoodRatingStatus): String? = when (status) {
+    MoodRatingStatus.Idle -> null
+    is MoodRatingStatus.Rating -> "Rated ${status.rated} of ${status.total} songs"
+    MoodRatingStatus.Done -> "All songs rated"
+    MoodRatingStatus.NoKey -> "Add a Gemini key in AI Announcement Settings to start"
+    MoodRatingStatus.KeyRefused -> "Gemini refused the request. Check your Gemini key."
+    MoodRatingStatus.Busy -> "Gemini's limit was reached. Rating carries on next time the app opens."
+    MoodRatingStatus.Offline -> "No connection to Gemini. Rating carries on next time the app opens."
+    MoodRatingStatus.Failed -> "Rating stopped. It will try again next time the app opens."
 }
 
 /** A titled radio group choosing when a kind of song is hidden (#546, #548). */
@@ -586,6 +632,9 @@ private fun SettingsScreenContent(
     onSetChristmasVisibility: (ChristmasVisibility) -> Unit,
     worshipVisibility: WorshipVisibility,
     onSetWorshipVisibility: (WorshipVisibility) -> Unit,
+    moodRatingEnabled: Boolean,
+    moodRatingStatus: MoodRatingStatus,
+    onSetMoodRatingEnabled: (Boolean) -> Unit,
     bluetoothAutoPlayEnabled: Boolean,
     onToggleBluetoothAutoPlay: () -> Unit,
     onAddCurrentBluetoothDevice: () -> Unit,
@@ -616,7 +665,10 @@ private fun SettingsScreenContent(
             christmasVisibility = christmasVisibility,
             onSetChristmasVisibility = onSetChristmasVisibility,
             worshipVisibility = worshipVisibility,
-            onSetWorshipVisibility = onSetWorshipVisibility
+            onSetWorshipVisibility = onSetWorshipVisibility,
+            moodRatingEnabled = moodRatingEnabled,
+            moodRatingStatus = moodRatingStatus,
+            onSetMoodRatingEnabled = onSetMoodRatingEnabled
         )
 
         Spacer(modifier = Modifier.height(16.dp))

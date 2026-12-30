@@ -9,6 +9,11 @@ import androidx.lifecycle.viewModelScope
 import com.example.mymediaplayer.shared.LibraryHiding
 import com.example.mymediaplayer.shared.isChristmasMusic
 import com.example.mymediaplayer.shared.isWorshipMusic
+import com.example.mymediaplayer.shared.Mood
+import com.example.mymediaplayer.shared.MoodRatings
+import com.example.mymediaplayer.shared.MoodScore
+import com.example.mymediaplayer.shared.moodCandidatesOf
+import com.example.mymediaplayer.shared.moodSongs
 import com.example.mymediaplayer.shared.MediaCacheService
 import com.example.mymediaplayer.shared.MediaFileInfo
 import com.example.mymediaplayer.shared.MyMusicService
@@ -118,7 +123,9 @@ data class MainUiState(
     val isPreferencesLoading: Boolean = true,
     val lastPlayedAt: Map<String, Long> = emptyMap(),
     // Which kinds of song are left out of the main lists today: Christmas (#546), worship (#548).
-    val hiding: LibraryHiding = LibraryHiding.NONE
+    val hiding: LibraryHiding = LibraryHiding.NONE,
+    // How songs feel, for the Energy and Calm playlists (#578).
+    val moodScores: Map<String, MoodScore> = emptyMap()
 )
 
 enum class LibraryTab(val label: String) {
@@ -149,6 +156,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         const val SMART_NOT_HEARD_RECENTLY = SMART_PREFIX + MyMusicService.SMART_PLAYLIST_NOT_HEARD_RECENTLY
         const val SMART_CHRISTMAS = SMART_PREFIX + MyMusicService.SMART_PLAYLIST_CHRISTMAS
         const val SMART_WORSHIP = SMART_PREFIX + MyMusicService.SMART_PLAYLIST_WORSHIP
+
+        fun smartUriOf(mood: Mood): String = SMART_PREFIX + mood.smartId
 
         fun buildScanCacheKey(treeUri: Uri, maxFiles: Int, deepScan: Boolean): String =
             "${treeUri}|$maxFiles|deep=$deepScan"
@@ -195,6 +204,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             flaggedUris = SongMarks.read(application, SongMark.FLAG),
             search = _uiState.value.search.copy(previousSearchQueries = searchHistory)
         )
+
+        MoodRatings.load(application)
+        viewModelScope.launch {
+            MoodRatings.scores.collect { scores ->
+                if (_uiState.value.moodScores == scores) return@collect
+                _uiState.update { it.copy(moodScores = scores) }
+                refreshSmartPlaylistSelection()
+            }
+        }
 
         viewModelScope.launch {
             val (playCounts, lastPlayedAt) = try {
@@ -1586,6 +1604,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (smartId == SMART_WORSHIP) {
             return current.scan.scannedFiles.filter(::isWorshipMusic).sortedWith(byAlbumThenTitle)
+        }
+        Mood.fromSmartId(smartId.removePrefix(SMART_PREFIX))?.let { mood ->
+            return moodSongs(moodCandidatesOf(current.scan.scannedFiles), current.moodScores, mood)
         }
         val files = libraryMusicFilesOf(current.scan.scannedFiles, current.hiding)
         return when (smartId) {

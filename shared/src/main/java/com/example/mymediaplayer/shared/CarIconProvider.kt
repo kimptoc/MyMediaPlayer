@@ -29,7 +29,9 @@ internal enum class CarIcon(val path: String, @DrawableRes val drawableResId: In
     MOST_PLAYED("most_played", R.drawable.ic_auto_most_played),
     NOT_HEARD_RECENTLY("not_heard_recently", R.drawable.ic_auto_not_heard_recently),
     CHRISTMAS("christmas", R.drawable.ic_auto_christmas),
-    WORSHIP("worship", R.drawable.ic_auto_worship);
+    WORSHIP("worship", R.drawable.ic_auto_worship),
+    ENERGY("energy", R.drawable.ic_auto_energy),
+    CALM("calm", R.drawable.ic_auto_calm);
 
     fun uri(context: Context): Uri = Uri.Builder()
         .scheme("content")
@@ -59,6 +61,8 @@ internal fun smartPlaylistIcon(smartId: String): CarIcon = when (smartId) {
     MyMusicService.SMART_PLAYLIST_NOT_HEARD_RECENTLY -> CarIcon.NOT_HEARD_RECENTLY
     MyMusicService.SMART_PLAYLIST_CHRISTMAS -> CarIcon.CHRISTMAS
     MyMusicService.SMART_PLAYLIST_WORSHIP -> CarIcon.WORSHIP
+    Mood.ENERGY.smartId -> CarIcon.ENERGY
+    Mood.CALM.smartId -> CarIcon.CALM
     else -> CarIcon.PLAYLISTS
 }
 

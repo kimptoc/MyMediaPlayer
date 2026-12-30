@@ -43,7 +43,9 @@ class CarIconProviderTest {
         "most_played" to "#5E35B1",
         "not_heard_recently" to "#546E7A",
         "christmas" to "#1B5E20",
-        "worship" to "#6D4C41"
+        "worship" to "#6D4C41",
+        "energy" to "#C62828",
+        "calm" to "#3949AB"
     )
 
     // With the version that the browse lists add, so Android Auto fetches new artwork after an update.
