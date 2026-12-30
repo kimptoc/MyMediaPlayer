@@ -107,72 +107,6 @@ class MyMusicServiceTest {
     }
 
     @Test
-    fun buildSongLetterBuckets_generatesSortedBucketsWithHashLast() {
-        val service = MyMusicService()
-        val songs = listOf(
-            MediaFileInfo(
-                uriString = "content://test/song1",
-                displayName = "Alpha",
-                sizeBytes = 1L,
-                title = "Alpha"
-            ),
-            MediaFileInfo(
-                uriString = "content://test/song2",
-                displayName = "beta",
-                sizeBytes = 1L,
-                title = "beta"
-            ),
-            MediaFileInfo(
-                uriString = "content://test/song3",
-                displayName = "123",
-                sizeBytes = 1L,
-                title = "123"
-            )
-        )
-
-        val buckets = service.buildSongLetterBuckets(songs)
-
-        assertEquals(listOf("A", "B", "#"), buckets)
-    }
-
-    @Test
-    fun buildSongLetterCounts_countsLettersAndOther() {
-        val service = MyMusicService()
-        val songs = listOf(
-            MediaFileInfo(
-                uriString = "content://test/song1",
-                displayName = "Alpha",
-                sizeBytes = 1L,
-                title = "Alpha"
-            ),
-            MediaFileInfo(
-                uriString = "content://test/song2",
-                displayName = "Another",
-                sizeBytes = 1L,
-                title = "Another"
-            ),
-            MediaFileInfo(
-                uriString = "content://test/song3",
-                displayName = "beta",
-                sizeBytes = 1L,
-                title = "beta"
-            ),
-            MediaFileInfo(
-                uriString = "content://test/song4",
-                displayName = "123",
-                sizeBytes = 1L,
-                title = "123"
-            )
-        )
-
-        val counts = service.buildSongLetterCounts(songs)
-
-        assertEquals(2, counts["A"])
-        assertEquals(1, counts["B"])
-        assertEquals(1, counts["#"])
-    }
-
-    @Test
     fun parseBucketParts_decodesValidPayload() {
         val service = MyMusicService()
         val genre = "Heavy Metal"
@@ -569,6 +503,70 @@ class MyMusicServiceTest {
         )
         assertEquals(carIcons, iconsSeen)
         assertTrue("$withoutIcon", withoutIcon.containsAll(listOf("home", "search", "search_empty")))
+    }
+
+    private fun serviceWith(songs: List<MediaFileInfo>): MyMusicService {
+        val service = Robolectric.buildService(MyMusicService::class.java).create().get()
+        songs.forEach(service.mediaCacheService::addFile)
+        runBlocking { service.onLibraryLoaded() }
+        return service
+    }
+
+    private fun song(n: Int, title: String, album: String = "Album") = MediaFileInfo(
+        uriString = "content://test/song$n",
+        displayName = "$n.mp3",
+        sizeBytes = 1L,
+        title = title,
+        artist = "Artist",
+        album = album
+    )
+
+    // #587: 2,155 albums in one list were too much to send, and Android Auto waited for ever.
+    @Test
+    @Config(sdk = [33])
+    fun manyAlbums_areSplitByLetter() {
+        val service = serviceWith((0 until 520).map { song(it, "Song", "${'A' + it % 2} Album $it") } + song(520, "Song", "99"))
+
+        val letters = service.buildMediaItems(MyMusicService.ALBUMS_ID)
+        assertEquals(listOf("A", "B", "#"), letters.map { it.description.title.toString() })
+        assertTrue(letters.all { it.isBrowsable })
+
+        val underB = service.buildMediaItems(letters[1].mediaId!!)
+        assertEquals(260, underB.size)
+        assertTrue(underB.all { it.mediaId!!.startsWith(MyMusicService.ALBUM_PREFIX + "B") })
+        assertEquals(listOf("99"), service.buildMediaItems(letters[2].mediaId!!).map { it.description.title.toString() })
+    }
+
+    @Test
+    @Config(sdk = [33])
+    fun fewAlbums_areListedDirectly() {
+        val service = serviceWith((0 until 5).map { song(it, "Song", "Album $it") })
+
+        assertEquals(
+            (0 until 5).map { MyMusicService.ALBUM_PREFIX + Uri.encode("Album $it") },
+            service.buildMediaItems(MyMusicService.ALBUMS_ID).map { it.mediaId }
+        )
+    }
+
+    @Test
+    @Config(sdk = [33])
+    fun letterWithTooManySongs_isSplitAgain_withoutLosingAny() {
+        val service = serviceWith(
+            (0 until 400).map { song(it, "The $it") } + (400 until 750).map { song(it, "Track $it") } + song(750, "T 1")
+        )
+
+        val underT = service.buildMediaItems("song_letter:T")
+        assertEquals(
+            listOf("action:play_all:song_letter:T", "action:shuffle:song_letter:T"),
+            underT.take(2).map { it.mediaId }
+        )
+        val smaller = underT.drop(2)
+        assertEquals(listOf("TH", "TR", "T…"), smaller.map { it.description.title.toString() })
+        assertEquals("400 songs", smaller[0].description.subtitle)
+
+        val songs = smaller.flatMap { service.buildMediaItems(it.mediaId!!).drop(2) }
+        assertEquals(751, songs.map { it.mediaId }.toSet().size)
+        assertTrue(songs.all { it.isPlayable })
     }
 
     /** The top-level tabs, [Play All] and [Shuffle], and the messages shown in place of search results. */
