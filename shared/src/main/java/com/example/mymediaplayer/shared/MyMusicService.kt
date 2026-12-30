@@ -1300,6 +1300,11 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 {
                     openedLists.askingForFullList(listId)
                     notifyListChanged(listId, "first row sent")
+                    mainHandler.postAtTime(
+                        openedLists::stopWaitingForFullList,
+                        fullListToken,
+                        SystemClock.uptimeMillis() + OpenedLists.RELOAD_WAIT_MS
+                    )
                 },
                 fullListToken,
                 SystemClock.uptimeMillis() + OpenedLists.FULL_LIST_DELAY_MS

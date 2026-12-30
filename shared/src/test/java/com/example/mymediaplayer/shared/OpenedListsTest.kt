@@ -85,6 +85,19 @@ class OpenedListsTest {
         assertEquals(30, service.rowsSent("album_letter:K", albums))
     }
 
+    // Seen on the head unit: Android Auto doesn't reload a list that was left within 0.4 seconds.
+    @Test
+    @Config(sdk = [33])
+    fun service_goingStraightBackThenOpeningTheSameList_sendsTheFirstRowAgain() {
+        val service = service()
+        service.rowsSent("albums", letters)
+        service.rowsSent("album_letter:K", albums)
+        service.rowsSent("albums", letters)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+
+        assertEquals(1, service.rowsSent("album_letter:K", albums))
+    }
+
     @Test
     @Config(sdk = [33])
     fun service_sendsOtherAppsTheWholeList() {

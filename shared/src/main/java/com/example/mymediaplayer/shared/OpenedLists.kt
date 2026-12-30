@@ -20,6 +20,12 @@ internal class OpenedLists {
         completing = listId
     }
 
+    /** Call soon after. If the list was left, Android Auto never asks, and may open it afresh later. */
+    @Synchronized
+    fun stopWaitingForFullList() {
+        completing = null
+    }
+
     /**
      * Call with each list that is about to be sent. True if it was just opened from the last one,
      * and is long enough to scroll. False when going back, or when the same list is loaded again.
@@ -41,6 +47,9 @@ internal class OpenedLists {
     companion object {
         /** On the Desktop Head Unit 250 ms was enough and 100 ms wasn't. */
         const val FULL_LIST_DELAY_MS = 400L
+
+        /** The reload comes within a few milliseconds of asking for it. */
+        const val RELOAD_WAIT_MS = 150L
         private const val ROWS_ALWAYS_ON_SCREEN = 3
     }
 }
