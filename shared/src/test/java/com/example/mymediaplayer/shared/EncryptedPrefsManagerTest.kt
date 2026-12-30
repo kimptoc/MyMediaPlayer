@@ -10,6 +10,7 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -98,8 +99,10 @@ class EncryptedPrefsManagerTest {
         }
     }
 
+    // Afterwards too: other test classes use these shadows, and would fail with the last test's error.
     @Before
-    fun setup() {
+    @After
+    fun reset() {
         EncryptedPrefsManager.clearCacheForTesting()
         ShadowEncryptedSharedPreferences.throwGeneralSecurityException = false
         ShadowEncryptedSharedPreferences.throwIOException = false

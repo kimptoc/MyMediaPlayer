@@ -9,12 +9,19 @@ import androidx.lifecycle.viewModelScope
 import com.example.mymediaplayer.shared.LibraryHiding
 import com.example.mymediaplayer.shared.isChristmasMusic
 import com.example.mymediaplayer.shared.isWorshipMusic
+import com.example.mymediaplayer.shared.Mood
+import com.example.mymediaplayer.shared.MoodRatings
+import com.example.mymediaplayer.shared.MoodScore
+import com.example.mymediaplayer.shared.moodCandidatesOf
+import com.example.mymediaplayer.shared.moodSongs
 import com.example.mymediaplayer.shared.MediaCacheService
 import com.example.mymediaplayer.shared.MediaFileInfo
 import com.example.mymediaplayer.shared.MyMusicService
 import com.example.mymediaplayer.shared.PlaylistInfo
 import com.example.mymediaplayer.shared.ScanContext
 import com.example.mymediaplayer.shared.PlaylistService
+import com.example.mymediaplayer.shared.SongMark
+import com.example.mymediaplayer.shared.SongMarks
 import com.example.mymediaplayer.shared.StorageProfile
 import android.provider.MediaStore
 import android.support.v4.media.session.PlaybackStateCompat
@@ -116,7 +123,9 @@ data class MainUiState(
     val isPreferencesLoading: Boolean = true,
     val lastPlayedAt: Map<String, Long> = emptyMap(),
     // Which kinds of song are left out of the main lists today: Christmas (#546), worship (#548).
-    val hiding: LibraryHiding = LibraryHiding.NONE
+    val hiding: LibraryHiding = LibraryHiding.NONE,
+    // How songs feel, for the Energy and Calm playlists (#578).
+    val moodScores: Map<String, MoodScore> = emptyMap()
 )
 
 enum class LibraryTab(val label: String) {
@@ -135,8 +144,6 @@ enum class AlbumSortMode(val label: String) {
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         private val PREFS_NAME get() = StorageProfile.name("mymediaplayer_prefs")
-        private const val KEY_FAVORITE_URIS = "favorite_uris"
-        private const val KEY_FLAGGED_URIS = "flagged_uris"
         private const val KEY_PLAY_COUNTS = "play_counts"
         private const val KEY_LAST_PLAYED_AT = "last_played_at"
         private const val KEY_SEARCH_HISTORY = "search_history"
@@ -149,6 +156,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         const val SMART_NOT_HEARD_RECENTLY = SMART_PREFIX + MyMusicService.SMART_PLAYLIST_NOT_HEARD_RECENTLY
         const val SMART_CHRISTMAS = SMART_PREFIX + MyMusicService.SMART_PLAYLIST_CHRISTMAS
         const val SMART_WORSHIP = SMART_PREFIX + MyMusicService.SMART_PLAYLIST_WORSHIP
+
+        fun smartUriOf(mood: Mood): String = SMART_PREFIX + mood.smartId
 
         fun buildScanCacheKey(treeUri: Uri, maxFiles: Int, deepScan: Boolean): String =
             "${treeUri}|$maxFiles|deep=$deepScan"
@@ -180,20 +189,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState
 
+    /** Held here because Android only keeps a weak reference to it. */
+    private val songMarksListener = SongMarks.addListener(application, ::showSongMarks)
+
     init {
         val prefs = getApplication<Application>()
             .getSharedPreferences(PREFS_NAME, Application.MODE_PRIVATE)
-        val favorites = prefs.getStringSet(KEY_FAVORITE_URIS, emptySet())?.toSet() ?: emptySet()
-        val flagged = prefs.getStringSet(KEY_FLAGGED_URIS, emptySet())?.toSet() ?: emptySet()
         val rawPlayCounts = prefs.getString(KEY_PLAY_COUNTS, null)
         val rawLastPlayedAt = prefs.getString(KEY_LAST_PLAYED_AT, null)
         val searchHistory = decodeSearchHistory(prefs.getString(KEY_SEARCH_HISTORY, null))
 
         _uiState.value = _uiState.value.copy(
-            favoriteUris = favorites,
-            flaggedUris = flagged,
+            favoriteUris = SongMarks.read(application, SongMark.FAVORITE),
+            flaggedUris = SongMarks.read(application, SongMark.FLAG),
             search = _uiState.value.search.copy(previousSearchQueries = searchHistory)
         )
+
+        MoodRatings.load(application)
+        viewModelScope.launch {
+            MoodRatings.scores.collect { scores ->
+                if (_uiState.value.moodScores == scores) return@collect
+                _uiState.update { it.copy(moodScores = scores) }
+                refreshSmartPlaylistSelection()
+            }
+        }
 
         viewModelScope.launch {
             val (playCounts, lastPlayedAt) = try {
@@ -217,6 +236,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        SongMarks.removeListener(getApplication(), songMarksListener)
         recordSearchQuery(_uiState.value.search.searchQuery)
         super.onCleared()
         mediaCacheService.clearCache()
@@ -1230,14 +1250,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     containing.add(candidate.uriString)
                 }
             }
-            val cur = _uiState.value
-            if (cur.playlist.songPlaylistsDialogSong?.uriString != song.uriString) return@launch
-            _uiState.value = cur.copy(
-                playlist = cur.playlist.copy(
-                    songPlaylistsContainingUris = containing,
-                    songPlaylistsLoading = false
+            // Check and write in one step, so closing the dialog meanwhile can't be undone.
+            _uiState.update { cur ->
+                if (cur.playlist.songPlaylistsDialogSong?.uriString != song.uriString) return@update cur
+                cur.copy(
+                    playlist = cur.playlist.copy(
+                        songPlaylistsContainingUris = containing,
+                        songPlaylistsLoading = false
+                    )
                 )
-            )
+            }
         }
     }
 
@@ -1331,31 +1353,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshSmartPlaylistSelection()
     }
 
+    // songMarksListener shows the change.
     fun toggleFlaggedUri(uriString: String) {
-        val current = _uiState.value
-        val updated = if (uriString in current.flaggedUris) {
-            current.flaggedUris - uriString
-        } else {
-            current.flaggedUris + uriString
-        }
-        _uiState.value = current.copy(flaggedUris = updated)
-        getApplication<Application>()
-            .getSharedPreferences(PREFS_NAME, Application.MODE_PRIVATE)
-            .edit { putStringSet(KEY_FLAGGED_URIS, updated) }
-        refreshSmartPlaylistSelection()
+        SongMarks.toggle(getApplication(), SongMark.FLAG, uriString)
     }
 
     fun toggleFavorite(uriString: String) {
-        val current = _uiState.value
-        val updated = if (uriString in current.favoriteUris) {
-            current.favoriteUris - uriString
-        } else {
-            current.favoriteUris + uriString
-        }
-        _uiState.value = current.copy(favoriteUris = updated)
-        getApplication<Application>()
-            .getSharedPreferences(PREFS_NAME, Application.MODE_PRIVATE)
-            .edit { putStringSet(KEY_FAVORITE_URIS, updated) }
+        SongMarks.toggle(getApplication(), SongMark.FAVORITE, uriString)
+    }
+
+    /** Shows the saved favorites and flags, which Android Auto's buttons change too (#541). */
+    private fun showSongMarks() {
+        val favorites = SongMarks.read(getApplication(), SongMark.FAVORITE)
+        val flagged = SongMarks.read(getApplication(), SongMark.FLAG)
+        _uiState.update { it.copy(favoriteUris = favorites, flaggedUris = flagged) }
         refreshSmartPlaylistSelection()
     }
 
@@ -1593,6 +1604,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (smartId == SMART_WORSHIP) {
             return current.scan.scannedFiles.filter(::isWorshipMusic).sortedWith(byAlbumThenTitle)
+        }
+        Mood.fromSmartId(smartId.removePrefix(SMART_PREFIX))?.let { mood ->
+            return moodSongs(moodCandidatesOf(current.scan.scannedFiles), current.moodScores, mood)
         }
         val files = libraryMusicFilesOf(current.scan.scannedFiles, current.hiding)
         return when (smartId) {

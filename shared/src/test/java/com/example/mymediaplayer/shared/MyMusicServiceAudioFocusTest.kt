@@ -60,6 +60,7 @@ class MyMusicServiceAudioFocusTest {
     fun setup() {
         EncryptedPrefsManager.clearCacheForTesting()
         MyMusicService.clearPrefsCacheForTesting()
+        BrowseLog.resetForTesting()
         // Reads each song's tags inline, so it starts as soon as the main looper is idled.
         MyMusicService.metadataDispatcher = Dispatchers.Unconfined
         service = Robolectric.buildService(MyMusicService::class.java).create().get()
@@ -74,6 +75,26 @@ class MyMusicServiceAudioFocusTest {
         )
         setField("playlistQueue", listOf(song1, song2))
         setField("currentQueueIndex", 1)
+    }
+
+    @Test
+    fun logsWhatStartedAndStoppedTheMusic() {
+        setFocusResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        getCallback().onPlay()
+        idle()
+        (getField("audioFocusChangeListener") as AudioManager.OnAudioFocusChangeListener)
+            .onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+
+        val file = java.io.File(service.cacheDir, "log.txt")
+        assertTrue(BrowseLog.get(service).exportTo(file))
+        val lines = file.readLines().map { it.substring("2026-12-30 11:32:05.000 ".length) }
+        assertEquals(
+            listOf(
+                "request: play, from unknown", "audio focus requested: granted", "playback state: playing",
+                "audio focus changed: lost", "playback state: paused"
+            ),
+            lines.dropWhile { !it.startsWith("request: play") }
+        )
     }
 
     @Test
@@ -93,6 +114,20 @@ class MyMusicServiceAudioFocusTest {
 
         assertFalse(service.isAwaitingAudioFocus())
         assertTrue((getField("mediaPlayer") as MediaPlayer).isPlaying)
+    }
+
+    @Test
+    fun bluetoothAutoPlay_showsItsNotificationEvenIfTheSongCannotStartYet() {
+        setFocusResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+
+        service.onStartCommand(android.content.Intent(MyMusicService.ACTION_BT_AUTOPLAY), 0, 1)
+
+        assertNotNull(shadowOf(service).lastForegroundNotification)
+        // Robolectric doesn't pass on the service's own play request, so make it here.
+        getCallback().onPlay()
+        idle()
+        assertTrue("the song is still waiting", service.isAwaitingAudioFocus())
+        assertNull(getField("mediaPlayer"))
     }
 
     @Test

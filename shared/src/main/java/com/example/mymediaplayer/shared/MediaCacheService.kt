@@ -444,6 +444,7 @@ class MediaCacheService {
     private var _allMusicFiles: List<MediaFileInfo>? = null
     private var _christmasFiles: List<MediaFileInfo>? = null
     private var _worshipFiles: List<MediaFileInfo>? = null
+    private var _moodCandidates: List<MoodCandidate>? = null
 
     /** Drops the lists derived from [_cachedFiles], so they're rebuilt when next read. */
     private fun invalidateMusicLists() {
@@ -451,6 +452,7 @@ class MediaCacheService {
         _allMusicFiles = null
         _christmasFiles = null
         _worshipFiles = null
+        _moodCandidates = null
     }
     val cachedFiles: List<MediaFileInfo>
         get() = synchronized(cacheLock) { _cachedFiles.toList() }
@@ -494,6 +496,12 @@ class MediaCacheService {
     val worshipFiles: List<MediaFileInfo>
         get() = synchronized(cacheLock) {
             _worshipFiles ?: _cachedFiles.filter(::isWorshipMusic).also { _worshipFiles = it }
+        }
+
+    /** The songs the mood playlists choose from, whatever [hiding] says (#578). */
+    val moodCandidates: List<MoodCandidate>
+        get() = synchronized(cacheLock) {
+            _moodCandidates ?: moodCandidatesOf(_cachedFiles).also { _moodCandidates = it }
         }
 
     /**

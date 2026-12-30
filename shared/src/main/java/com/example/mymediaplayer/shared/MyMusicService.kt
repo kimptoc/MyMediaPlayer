@@ -9,6 +9,7 @@ import com.example.mymediaplayer.shared.UriListTransfer.EXTRA_LIST_SHUFFLE
 import com.example.mymediaplayer.shared.UriListTransfer.EXTRA_LIST_TITLE
 import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.media.AudioAttributes
@@ -121,7 +122,6 @@ class MyMusicService : MediaBrowserServiceCompat() {
         private const val KEY_RESUME_REPEAT_MODE = "resume_repeat_mode"
         private const val KEY_RESUME_QUEUE_SHUFFLED = "resume_queue_shuffled"
         private const val KEY_RESUME_QUEUE_FINISHED = "resume_queue_finished"
-        private const val KEY_FAVORITE_URIS = "favorite_uris"
         private const val KEY_PLAY_COUNTS = "play_counts"
         private const val KEY_LAST_PLAYED_AT = "last_played_at"
         private const val KEY_TRACK_VOICE_INTRO_ENABLED = "track_voice_intro_enabled"
@@ -164,7 +164,6 @@ class MyMusicService : MediaBrowserServiceCompat() {
         const val SMART_PLAYLIST_RECENTLY_ADDED = "recently_added"
         const val SMART_PLAYLIST_MOST_PLAYED = "most_played"
         const val SMART_PLAYLIST_NOT_HEARD_RECENTLY = "not_heard_recently"
-        private const val KEY_FLAGGED_URIS = "flagged_uris"
         const val SMART_PLAYLIST_FLAGGED = "flagged"
         const val SMART_PLAYLIST_CHRISTMAS = "christmas"
         private const val KEY_CHRISTMAS_VISIBILITY = "christmas_visibility"
@@ -180,6 +179,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             SMART_PLAYLIST_NOT_HEARD_RECENTLY
         )
         private const val CUSTOM_ACTION_FLAG = "FLAG_TRACK"
+        private const val CUSTOM_ACTION_FAVORITE = "FAVORITE_TRACK"
 
         private val FOLDER_ART_CANDIDATES = listOf(
             "cover.jpg", "folder.jpg", "front.jpg",
@@ -229,8 +229,13 @@ class MyMusicService : MediaBrowserServiceCompat() {
                                 is Long -> editor.putLong(key, value)
                                 is Float -> editor.putFloat(key, value)
                                 is Set<*> -> {
+                                    // Joined, not replaced: songs may have been marked in the car
+                                    // before this copy ran (#541).
                                     @Suppress("UNCHECKED_CAST")
-                                    editor.putStringSet(key, value as Set<String>)
+                                    editor.putStringSet(
+                                        key,
+                                        encryptedPrefs.getStringSet(key, null).orEmpty() + (value as Set<String>)
+                                    )
                                 }
                             }
                         }
@@ -316,6 +321,11 @@ class MyMusicService : MediaBrowserServiceCompat() {
         private const val FOCUS_GENRE = "vnd.android.cursor.dir/genre"
         private const val FOCUS_TITLE = "vnd.android.cursor.item/audio"
 
+        /** [listId] without what the user searched for, as the log is kept and can be shared. */
+        @VisibleForTesting
+        internal fun listIdForLog(listId: String): String =
+            if (listId.startsWith(SEARCH_QUERY_PREFIX)) SEARCH_QUERY_PREFIX + "(hidden)" else listId
+
         private val SEARCH_PREFIX_REGEX = Regex("^(?:\\s*(?:play|shuffle)\\b\\s*)+")
         private val SHUFFLE_REGEX = Regex("\\bshuffle\\b")
         // A request for Christmas music in general, not a song with Christmas in its name
@@ -334,6 +344,18 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 "(?:\\s+(?:(?:and|&)\\s+)?(?:music|songs?|hymns?|worship|playlist|tunes|hits|favou?rites))*" +
                 "(?:\\s+(?:on\\s+)?shuffled?)?$"
         )
+        // A request for a mood (#578): "calm music", "something energetic", "the energy playlist".
+        // A bare "calm" or "energy" stays a song search, as there are songs called that.
+        private val MOOD_WORDS = mapOf(
+            Mood.ENERGY to "(?:energy|energetic|high[ -]energy|upbeat|lively)",
+            Mood.CALM to "(?:calm|calming|relaxing|chilled|chill[ -]?out|chill|mellow)"
+        )
+        private val MOOD_QUERY_REGEXES = MOOD_WORDS.mapValues { (_, words) ->
+            Regex(
+                "^(?:something\\s+(?:more\\s+)?$words|(?:(?:all|my|some|the|of)\\s+)*$words" +
+                    "(?:\\s+(?:music|songs?|playlist|tunes|mix))+)(?:\\s+(?:on\\s+)?shuffled?)?$"
+            )
+        }
         private val secureRandom = SecureRandom()
     }
 
@@ -408,6 +430,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
     private var isDuckedForFocusLoss: Boolean = false
     private var lastBrowseParentId: String? = null
+    private val browseLog by lazy { BrowseLog.get(this) }
+    private var lastLoggedPlaybackState: Int? = null
     private var lastSearchQuery: String? = null
     private var lastSearchResults: List<MediaFileInfo> = emptyList()
     private val searchListAssembler = UriListAssembler { Log.w("MyMusicService", "Search list: $it") }
@@ -468,6 +492,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     private val announcementTimeoutToken = AtomicReference<Any?>(null)
 
     private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        browseLog.add("audio focus changed: ${focusName(focusChange)}")
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
                 cancelAudioFocusWait()
@@ -504,7 +529,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
 
     private val callback = object : MediaSessionCompat.Callback() {
         override fun onPlay() {
-            Log.d("MyMusicService", "callback.onPlay()")
+            logRequest("play")
             resumeOnAudioFocusGain = false
             if (mediaPlayer == null && queueFinished) {
                 // On a cold start the finished queue may still be waiting for the library
@@ -544,6 +569,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
 
         override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
             Log.d("MyMusicService", "callback.onPlayFromMediaId(mediaId=$mediaId)")
+            // Without the ID, which can hold what the user searched for.
+            logRequest("play a chosen item")
             val resolvedMediaId = mediaId ?: return
             if (resolvedMediaId.startsWith(RECENT_ITEM_PREFIX)) {
                 // The "last played" item: carry on where it stopped, like Play.
@@ -564,11 +591,12 @@ class MyMusicService : MediaBrowserServiceCompat() {
         override fun onPrepare() {
             // Get the last song ready to show, without playing it (#541).
             // If the library hasn't loaded yet, onLibraryLoaded publishes it once it has.
-            Log.d("MyMusicService", "callback.onPrepare()")
+            logRequest("prepare")
             publishRestoredState()
         }
 
         override fun onPlayFromSearch(query: String?, extras: Bundle?) {
+            logRequest("play from search")
             playJob?.cancel()
             playJob = serviceScope.launch {
                 playMutex.withLock {
@@ -578,6 +606,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         }
 
         override fun onPause() {
+            logRequest("pause")
             // Drop a pending (delayed) focus request so it can't grant focus while paused:
             // either a track waiting to start, or a resume waiting on AUDIOFOCUS_GAIN.
             if (isAwaitingAudioFocus() || resumeOnAudioFocusGain) abandonAudioFocus()
@@ -588,6 +617,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         }
 
         override fun onStop() {
+            logRequest("stop")
             resumeOnAudioFocusGain = false
             unduckIfNeeded()
             handleStop()
@@ -682,6 +712,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 ACTION_SET_CHRISTMAS_VISIBILITY -> handleSetChristmasVisibility(extras)
                 ACTION_SET_WORSHIP_VISIBILITY -> handleSetWorshipVisibility(extras)
                 CUSTOM_ACTION_FLAG -> handleCustomActionFlag()
+                CUSTOM_ACTION_FAVORITE -> handleCustomActionFavorite()
             }
         }
 
@@ -904,23 +935,19 @@ class MyMusicService : MediaBrowserServiceCompat() {
             applyWorshipVisibility(visibility)
         }
 
-        private fun handleCustomActionFlag() {
+        private fun handleCustomActionFlag() = toggleMark(SongMark.FLAG)
+
+        private fun handleCustomActionFavorite() = toggleMark(SongMark.FAVORITE)
+
+        // The buttons are redrawn by songMarksListener.
+        private fun toggleMark(mark: SongMark) {
             val uri = currentFileInfo?.uriString ?: currentMediaId ?: return
-            val prefs = getPrefs(this@MyMusicService)
-            val flagged = prefs.getStringSet(KEY_FLAGGED_URIS, emptySet())
-                ?.toMutableSet() ?: mutableSetOf()
-            if (uri in flagged) {
-                flagged.remove(uri)
-            } else {
-                flagged.add(uri)
-            }
-            prefs.edit().putStringSet(KEY_FLAGGED_URIS, flagged).apply()
-            // Refresh playback state to toggle the icon
-            val currentState = lastPlaybackState()?.state
-                ?: PlaybackStateCompat.STATE_NONE
-            updatePlaybackState(currentState)
+            SongMarks.toggle(this@MyMusicService, mark, uri)
         }
     }
+
+    /** Held here because Android only keeps a weak reference to it. */
+    private var songMarksListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     override fun onCreate() {
         val t0 = SystemClock.elapsedRealtime()
@@ -930,6 +957,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         mark("enter")
         super.onCreate()
         mark("super.onCreate done")
+        browseLog.add("service created")
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         notificationManager = NotificationManagerCompat.from(this)
@@ -982,6 +1010,14 @@ class MyMusicService : MediaBrowserServiceCompat() {
         }
         announcementPreGenerator = AnnouncementPreGenerator(this, serviceScope)
         mark("announcementPreGenerator built")
+
+        SongMarks.moveFrom(getPrefs(this), this)
+        songMarksListener = SongMarks.addListener(this, ::refreshMarkButtons)
+        mark("song marks ready")
+
+        MoodRatings.load(this)
+        serviceScope.launch { MoodRatings.settled.collect { notifyMoodPlaylistsChanged() } }
+        mark("mood scores loading")
 
         restorePlaybackSnapshot()
         mark("restorePlaybackSnapshot done")
@@ -1062,6 +1098,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
 
     override fun onDestroy() {
+        songMarksListener?.let { SongMarks.removeListener(this, it) }
+        songMarksListener = null
+        browseLog.add("service destroyed")
         cancelMissingSkip()
         savePlaybackSnapshot(positionMsOverride = positionToSaveMs())
         // Gets a pending queue write onto disk before the process might be killed; returns at
@@ -1098,7 +1137,11 @@ class MyMusicService : MediaBrowserServiceCompat() {
         // Not sticky: if the process is killed there's no playback to come back to.
         if (intent?.action == ACTION_KEEP_ALIVE) return START_NOT_STICKY
         if (intent?.action == ACTION_BT_AUTOPLAY) {
+            browseLog.add("Bluetooth auto-play asked to play")
             session.controller.transportControls.play()
+            // The receiver may have had to start us as a foreground service, which must show its
+            // notification within seconds, however long the song takes to start.
+            if (mediaPlayer?.isPlaying != true) startForegroundReady()
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_MEDIA_PLAY_FROM_SEARCH) {
@@ -1155,7 +1198,6 @@ class MyMusicService : MediaBrowserServiceCompat() {
         rootHints: Bundle?
     ): MediaBrowserServiceCompat.BrowserRoot? {
         val artSizeHint = rootHints?.getInt(MediaConstants.BROWSER_ROOT_HINTS_KEY_MEDIA_ART_SIZE_PIXELS) ?: 0
-        Log.d("MyMusicService", "onGetRoot from $clientPackageName uid=$clientUid artSizeHint=$artSizeHint")
 
         if (clientPackageName == ANDROID_AUTO_PACKAGE_NAME && !isForegroundPromoted) {
             startForegroundReady()
@@ -1167,6 +1209,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             Log.w("MyMusicService", "Rejecting connection from unauthorized package $clientPackageName")
             return null
         }
+        browseLog.add("onGetRoot from $clientPackageName uid=$clientUid artSizeHint=$artSizeHint")
 
         if (rootHints?.getBoolean(MediaBrowserServiceCompat.BrowserRoot.EXTRA_RECENT) == true) {
             // Only when there's something to resume; null tells the system there isn't.
@@ -1195,7 +1238,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
 
     override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaItem>>) {
-        Log.d("MyMusicService", "onLoadChildren($parentId) isScanning=$isScanning cachedFiles=${mediaCacheService.cachedFilesCount}")
+        browseLog.add("onLoadChildren(${listIdForLog(parentId)}) isScanning=$isScanning cachedFiles=${mediaCacheService.cachedFilesCount}")
         if (parentId == RECENT_ROOT_ID) {
             // Answered at once from the saved snapshot: the system asks this at boot, often
             // before the library cache has loaded.
@@ -1698,7 +1741,10 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 icon = CarIcon.PLAYLISTS
             )
         }
-        val smartEntries = listOf(
+        val moods = Mood.entries.filter {
+            moodSongCount(mediaCacheService.moodCandidates, MoodRatings.scores.value, it) >= MIN_MOOD_SONGS
+        }
+        val smartEntries = (listOf(
             SMART_PLAYLIST_FAVORITES to "Favorites",
             SMART_PLAYLIST_FLAGGED to "Flagged",
             SMART_PLAYLIST_RECENTLY_ADDED to "Recently Added",
@@ -1706,7 +1752,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             SMART_PLAYLIST_NOT_HEARD_RECENTLY to "Haven't Heard In A While",
             SMART_PLAYLIST_CHRISTMAS to CHRISTMAS_PLAYLIST_TITLE,
             SMART_PLAYLIST_WORSHIP to WORSHIP_PLAYLIST_TITLE
-        ).map { smart ->
+        ) + moods.map { it.smartId to it.title }).map { smart ->
             PlaylistBrowseEntry(
                 mediaId = SMART_PLAYLIST_PREFIX + Uri.encode(smart.first),
                 title = smart.second,
@@ -1968,7 +2014,10 @@ class MyMusicService : MediaBrowserServiceCompat() {
      * line to see whether a list was refreshed while it was open (#570).
      */
     private fun notifyListChanged(parentId: String, reason: String) {
-        Log.d("MyMusicService", "notifyChildrenChanged($parentId) reason=$reason lastBrowsed=$lastBrowseParentId")
+        browseLog.add(
+            "notifyChildrenChanged(${listIdForLog(parentId)}) reason=$reason " +
+                "lastBrowsed=${lastBrowseParentId?.let(::listIdForLog)}"
+        )
         notifyChildrenChanged(parentId)
     }
 
@@ -1997,6 +2046,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
         mainHandler.post { publishRestoredState() }
         rebuildPlaylistShortIds()
         deliverPendingResults()
+        // Worked out here, off the main thread, so opening Playlists in the car doesn't wait for it.
+        mediaCacheService.moodCandidates
         notifyListChanged(ROOT_ID, "library loaded")
         notifyListChanged(HOME_ID, "library loaded")
         notifyListChanged(SONGS_ID, "library loaded")
@@ -2005,9 +2056,18 @@ class MyMusicService : MediaBrowserServiceCompat() {
         notifyListChanged(GENRES_ID, "library loaded")
         notifyListChanged(ARTISTS_ID, "library loaded")
         notifyListChanged(DECADES_ID, "library loaded")
+        MoodRatings.rateLibrary(this, mediaCacheService.cachedFiles)
         if (refreshPending) {
             refreshPending = false
             refreshLibraryFromCache()
+        }
+    }
+
+    /** Scores came in, so a mood playlist may have appeared or have different songs (#578). */
+    private fun notifyMoodPlaylistsChanged() {
+        notifyListChanged(PLAYLISTS_ID, "moods rated")
+        for (mood in Mood.entries) {
+            notifyListChanged(SMART_PLAYLIST_PREFIX + Uri.encode(mood.smartId), "moods rated")
         }
     }
 
@@ -2954,7 +3014,47 @@ class MyMusicService : MediaBrowserServiceCompat() {
             .build()
 
         audioFocusRequest = request
-        return audioManager.requestAudioFocus(request)
+        return audioManager.requestAudioFocus(request).also {
+            val answer = when (it) {
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> "granted"
+                AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> "delayed"
+                else -> "refused"
+            }
+            browseLog.add("audio focus requested: $answer")
+        }
+    }
+
+    private fun focusName(focusChange: Int): String = when (focusChange) {
+        AudioManager.AUDIOFOCUS_GAIN -> "gained"
+        AudioManager.AUDIOFOCUS_LOSS -> "lost"
+        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> "lost for a moment"
+        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> "lowered for a moment"
+        else -> focusChange.toString()
+    }
+
+    /** Logs a playback request and the app that sent it, for when music doesn't resume in the car. */
+    private fun logRequest(request: String) {
+        // Only known during a request from a controller; it throws or is null otherwise.
+        val sender = runCatching { session.currentControllerInfo?.packageName }.getOrNull()
+        browseLog.add("request: $request, from ${sender ?: "unknown"}")
+    }
+
+    /** Logs [state] when it changes. Leaves out error messages, which name the song. */
+    private fun logPlaybackState(state: Int) {
+        val name = when (state) {
+            PlaybackStateCompat.STATE_PLAYING -> "playing"
+            PlaybackStateCompat.STATE_PAUSED -> "paused"
+            PlaybackStateCompat.STATE_STOPPED -> "stopped"
+            PlaybackStateCompat.STATE_ERROR -> "error"
+            PlaybackStateCompat.STATE_NONE -> "none"
+            else -> state.toString()
+        }
+        // Called from the main thread and from background work.
+        synchronized(browseLog) {
+            if (state == lastLoggedPlaybackState) return
+            lastLoggedPlaybackState = state
+            browseLog.add("playback state: $name")
+        }
     }
 
     /**
@@ -3119,12 +3219,20 @@ class MyMusicService : MediaBrowserServiceCompat() {
         val tracks = resolveTracksForListKey(listKey)
 
         if (tracks.isEmpty()) {
-            updatePlaybackState(PlaybackStateCompat.STATE_ERROR)
+            showEmptyListError(resolvePlaylistNameForListKey(listKey))
             return
         }
 
         playQueueAndSaveSnapshot(tracks, isShuffle, resolvePlaylistNameForListKey(listKey))
     }
+
+    /** Tells the user there's nothing to play in a list, rather than failing without a reason (#541). */
+    private fun showEmptyListError(listName: String) {
+        updatePlaybackState(PlaybackStateCompat.STATE_ERROR, emptyListMessage(listName))
+    }
+
+    private fun emptyListMessage(listName: String): String =
+        "There are no songs to play in \"${listName.removeSuffix(".m3u")}\""
 
     private suspend fun handlePlayPlaylist(resolvedMediaId: String) {
         val shortId = resolvedMediaId.removePrefix(PLAYLIST_PREFIX)
@@ -3133,17 +3241,18 @@ class MyMusicService : MediaBrowserServiceCompat() {
             it.uriString == playlistUri
         }
         val playlistUriToRead = playlistInfo?.uriString ?: playlistUri
+        val playlistName = playlistInfo?.displayName?.removeSuffix(".m3u")
+            ?: Uri.parse(playlistUriToRead).lastPathSegment?.removeSuffix(".m3u")
+            ?: "Playlist"
         val playlistTracks = readPlaylistTracks(playlistUriToRead)
         if (playlistTracks.isEmpty()) {
-            updatePlaybackState(PlaybackStateCompat.STATE_ERROR)
+            showEmptyListError(playlistName)
             return
         }
         playlistQueue = playlistTracks
         queueIsShuffled = false
         currentQueueIndex = 0
-        currentPlaylistName = playlistInfo?.displayName?.removeSuffix(".m3u")
-            ?: Uri.parse(playlistUriToRead).lastPathSegment?.removeSuffix(".m3u")
-            ?: "Playlist"
+        currentPlaylistName = playlistName
         resetRepeatOneForNewQueue()
         updateSessionQueue()
         playTrack(playlistQueue[currentQueueIndex])
@@ -3154,7 +3263,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         val smartId = Uri.decode(resolvedMediaId.removePrefix(SMART_PLAYLIST_PREFIX))
         val playlistTracks = resolveSmartPlaylistTracksById(smartId) ?: emptyList()
         if (playlistTracks.isEmpty()) {
-            updatePlaybackState(PlaybackStateCompat.STATE_ERROR)
+            showEmptyListError(smartPlaylistTitleFromId(smartId))
             return
         }
         playlistQueue = playlistTracks
@@ -3369,7 +3478,10 @@ class MyMusicService : MediaBrowserServiceCompat() {
             else -> mediaCacheService.searchFiles(queryForSongs)
         }
         if (matches.isEmpty()) {
-            updatePlaybackState(PlaybackStateCompat.STATE_ERROR, "No results for \"$raw\"")
+            // "Play my favorites" with none yet: say so, rather than that a search found nothing.
+            val message = smartPlaylistId?.let { emptyListMessage(smartPlaylistTitleFromId(it)) }
+                ?: "No results for \"$raw\""
+            updatePlaybackState(PlaybackStateCompat.STATE_ERROR, message)
             return
         }
 
@@ -3609,6 +3721,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             // Favorites leaves out while they're hidden (#546).
             CHRISTMAS_QUERY_REGEX.containsMatchIn(needle) -> SMART_PLAYLIST_CHRISTMAS
             WORSHIP_QUERY_REGEX.containsMatchIn(needle) -> SMART_PLAYLIST_WORSHIP
+            moodFromQuery(needle) != null -> moodFromQuery(needle)?.smartId
             needle.contains("favorite") -> SMART_PLAYLIST_FAVORITES
             needle.contains("recently added") || needle == "recent" || needle.contains(" recent") ->
                 SMART_PLAYLIST_RECENTLY_ADDED
@@ -3623,6 +3736,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
         }
     }
 
+    private fun moodFromQuery(needle: String): Mood? =
+        MOOD_QUERY_REGEXES.entries.firstOrNull { it.value.containsMatchIn(needle) }?.key
+
     private fun smartPlaylistTitleFromId(smartId: String): String {
         return when (smartId) {
             SMART_PLAYLIST_FAVORITES -> "Favorites"
@@ -3632,7 +3748,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             SMART_PLAYLIST_FLAGGED -> "Flagged"
             SMART_PLAYLIST_CHRISTMAS -> CHRISTMAS_PLAYLIST_TITLE
             SMART_PLAYLIST_WORSHIP -> WORSHIP_PLAYLIST_TITLE
-            else -> smartId
+            else -> Mood.fromSmartId(smartId)?.title ?: smartId
         }
     }
 
@@ -3660,6 +3776,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
             return mediaCacheService.worshipFiles
                 .sortedWith(compareBy({ it.album.orEmpty().lowercase() }, { it.cleanTitle.lowercase() }))
         }
+        Mood.fromSmartId(smartId)?.let { mood ->
+            return moodSongs(mediaCacheService.moodCandidates, MoodRatings.scores.value, mood, today())
+        }
         // The queue stands in only before the library has loaded: once it has, an empty list
         // means every song is hidden, and the queue may be full of those hidden songs.
         val all = if (mediaCacheService.hasCachedFiles()) {
@@ -3670,17 +3789,11 @@ class MyMusicService : MediaBrowserServiceCompat() {
         if (all.isEmpty()) return null
         return when (smartId) {
             SMART_PLAYLIST_FAVORITES -> {
-                val favorites = getPrefs(this@MyMusicService)
-                    .getStringSet(KEY_FAVORITE_URIS, emptySet())
-                    ?.toSet()
-                    ?: emptySet()
+                val favorites = SongMarks.read(this, SongMark.FAVORITE)
                 all.filter { it.uriString in favorites }
             }
             SMART_PLAYLIST_FLAGGED -> {
-                val flagged = getPrefs(this@MyMusicService)
-                    .getStringSet(KEY_FLAGGED_URIS, emptySet())
-                    ?.toSet()
-                    ?: emptySet()
+                val flagged = SongMarks.read(this, SongMark.FLAG)
                 all.filter { it.uriString in flagged }
             }
             SMART_PLAYLIST_RECENTLY_ADDED -> {
@@ -3826,12 +3939,14 @@ class MyMusicService : MediaBrowserServiceCompat() {
         consecutivePlaybackErrors = 0
     }
 
-    private fun updatePlaybackState(
+    @VisibleForTesting
+    internal fun updatePlaybackState(
         state: Int,
         errorMessage: String? = null,
         positionMsOverride: Long? = null,
         updateNotification: Boolean = true,
     ) {
+        logPlaybackState(state)
         val position = positionMsOverride ?: mediaPlayer?.currentPosition?.toLong() ?: 0L
         scheduleEndOfTrackPreGeneration(state, position)
         val speed = if (state == PlaybackStateCompat.STATE_PLAYING) 1f else 0f
@@ -3864,23 +3979,42 @@ class MyMusicService : MediaBrowserServiceCompat() {
             builder.setActiveQueueItemId(PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN)
         }
 
-        // Add flag/unflag custom action for Android Auto
+        // Add the flag and favorite buttons for Android Auto
         val currentUri = currentFileInfo?.uriString ?: currentMediaId
         if (currentUri != null) {
-            val isFlagged = getPrefs(this@MyMusicService)
-                .getStringSet(KEY_FLAGGED_URIS, emptySet())
-                ?.contains(currentUri) == true
-            val flagIcon = if (isFlagged) R.drawable.ic_flag_filled else R.drawable.ic_flag
-            val flagLabel = if (isFlagged) "Unflag" else "Flag"
+            val isFlagged = currentUri in SongMarks.read(this, SongMark.FLAG)
             builder.addCustomAction(
-                PlaybackStateCompat.CustomAction.Builder(
-                    CUSTOM_ACTION_FLAG, flagLabel, flagIcon
-                ).build()
+                CUSTOM_ACTION_FLAG,
+                if (isFlagged) "Unflag" else "Flag",
+                if (isFlagged) R.drawable.ic_flag_filled else R.drawable.ic_flag
+            )
+            val isFavorite = currentUri in SongMarks.read(this, SongMark.FAVORITE)
+            builder.addCustomAction(
+                CUSTOM_ACTION_FAVORITE,
+                if (isFavorite) "Remove from favorites" else "Add to favorites",
+                if (isFavorite) R.drawable.ic_car_favorite_filled else R.drawable.ic_car_favorite
             )
         }
 
         session.setPlaybackState(builder.build())
         if (updateNotification) updateNowPlayingNotification(state)
+    }
+
+    /**
+     * Redraws the flag and favorite buttons after a song is marked, here or on the phone. The
+     * rest of the state stays as it was: an error keeps its message, and a restored song that
+     * has no player yet keeps its position.
+     */
+    private fun refreshMarkButtons() {
+        val last = lastPlaybackState() ?: return
+        if (last.state == PlaybackStateCompat.STATE_NONE) return
+        val isPlaying = last.state == PlaybackStateCompat.STATE_PLAYING
+        updatePlaybackState(
+            last.state,
+            errorMessage = last.errorMessage?.toString(),
+            positionMsOverride = if (isPlaying) null else last.position,
+            updateNotification = false
+        )
     }
 
     @VisibleForTesting
