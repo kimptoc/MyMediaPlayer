@@ -1,6 +1,7 @@
 package com.example.mymediaplayer
 
 import android.annotation.SuppressLint
+import android.content.ClipData
 import android.content.ComponentCallbacks2
 import android.content.ComponentName
 import android.content.Intent
@@ -19,6 +20,7 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.graphics.Bitmap
 import android.widget.Toast
+import java.io.File
 import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -34,6 +36,7 @@ import android.support.v4.media.session.MediaControllerCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import com.example.mymediaplayer.shared.ApiKeyStore
+import com.example.mymediaplayer.shared.BrowseLog
 import com.example.mymediaplayer.shared.ChristmasVisibility
 import com.example.mymediaplayer.shared.shouldHideChristmas
 import com.example.mymediaplayer.shared.LibraryHiding
@@ -52,8 +55,12 @@ import com.example.mymediaplayer.shared.UriListTransfer.EXTRA_LIST_URIS
 import com.example.mymediaplayer.shared.UriListTransfer.EXTRA_LIST_SHUFFLE
 import com.example.mymediaplayer.shared.UriListTransfer.EXTRA_LIST_TITLE
 import com.example.mymediaplayer.shared.playlistShortId
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.app.NotificationManagerCompat
 
 class MainActivity : ComponentActivity() {
@@ -362,8 +369,35 @@ class MainActivity : ComponentActivity() {
             onClearTrustedBluetoothDevices = { clearTrustedBluetoothDevices() },
             onRefreshBluetoothDiagnostics = { refreshBluetoothState() },
             onChoosePlaylistSaveFolder = { openPlaylistDocumentTree.launch(null) },
+            onShareBrowseLog = ::shareBrowseLog,
             onBack = { showSettings.value = false }
         )
+    }
+
+    /** Offers the log of Android Auto's browsing (#570) to the app the user picks. */
+    private fun shareBrowseLog() {
+        lifecycleScope.launch {
+            val file = File(cacheDir, "logs/android-auto-log.txt")
+            val hasLog = try {
+                withContext(Dispatchers.IO) { BrowseLog.get(this@MainActivity).exportTo(file) }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w("MainActivity", "Could not copy the Android Auto log", e)
+                false
+            }
+            if (!hasLog) {
+                Toast.makeText(this@MainActivity, "No Android Auto log yet", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.files", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri(null, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Share Android Auto log"))
+        }
     }
 
 

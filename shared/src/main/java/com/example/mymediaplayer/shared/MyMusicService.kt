@@ -408,6 +408,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
     private var isDuckedForFocusLoss: Boolean = false
     private var lastBrowseParentId: String? = null
+    private val browseLog by lazy { BrowseLog.get(this) }
     private var lastSearchQuery: String? = null
     private var lastSearchResults: List<MediaFileInfo> = emptyList()
     private val searchListAssembler = UriListAssembler { Log.w("MyMusicService", "Search list: $it") }
@@ -930,6 +931,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         mark("enter")
         super.onCreate()
         mark("super.onCreate done")
+        browseLog.add("service created")
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         notificationManager = NotificationManagerCompat.from(this)
@@ -1155,7 +1157,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         rootHints: Bundle?
     ): MediaBrowserServiceCompat.BrowserRoot? {
         val artSizeHint = rootHints?.getInt(MediaConstants.BROWSER_ROOT_HINTS_KEY_MEDIA_ART_SIZE_PIXELS) ?: 0
-        Log.d("MyMusicService", "onGetRoot from $clientPackageName uid=$clientUid artSizeHint=$artSizeHint")
+        browseLog.add("onGetRoot from $clientPackageName uid=$clientUid artSizeHint=$artSizeHint")
 
         if (clientPackageName == ANDROID_AUTO_PACKAGE_NAME && !isForegroundPromoted) {
             startForegroundReady()
@@ -1195,7 +1197,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
 
     override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaItem>>) {
-        Log.d("MyMusicService", "onLoadChildren($parentId) isScanning=$isScanning cachedFiles=${mediaCacheService.cachedFilesCount}")
+        browseLog.add("onLoadChildren($parentId) isScanning=$isScanning cachedFiles=${mediaCacheService.cachedFilesCount}")
         if (parentId == RECENT_ROOT_ID) {
             // Answered at once from the saved snapshot: the system asks this at boot, often
             // before the library cache has loaded.
@@ -1968,7 +1970,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
      * line to see whether a list was refreshed while it was open (#570).
      */
     private fun notifyListChanged(parentId: String, reason: String) {
-        Log.d("MyMusicService", "notifyChildrenChanged($parentId) reason=$reason lastBrowsed=$lastBrowseParentId")
+        browseLog.add("notifyChildrenChanged($parentId) reason=$reason lastBrowsed=$lastBrowseParentId")
         notifyChildrenChanged(parentId)
     }
 
