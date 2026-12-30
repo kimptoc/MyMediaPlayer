@@ -3,6 +3,7 @@ package com.example.mymediaplayer.shared
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -13,8 +14,9 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
 /**
- * Keeps a small file of what Android Auto asked for and which lists were refreshed (#570). The
- * phone's own log only reaches back a few minutes, so it is gone by the end of a drive.
+ * Keeps a small file of what Android Auto asked for, which lists were refreshed (#570), and what
+ * started or stopped the music. The phone's own log only reaches back a few minutes, so it is
+ * gone by the end of a drive.
  *
  * Once the file reaches [maxBytes] it becomes the older of two files, so at most about twice
  * that is kept. Lines are written in order on a background thread.
@@ -75,6 +77,12 @@ class BrowseLog(
         fun get(context: Context): BrowseLog = instance ?: synchronized(this) {
             val app = context.applicationContext
             instance ?: BrowseLog { logFolder(app) }.also { instance = it }
+        }
+
+        /** Lets each test have a log in its own folder. Public for the app's tests. */
+        @VisibleForTesting
+        fun resetForTesting() {
+            instance = null
         }
 
         private fun logFolder(context: Context): File {

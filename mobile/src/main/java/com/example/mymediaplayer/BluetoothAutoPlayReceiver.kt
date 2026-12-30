@@ -11,6 +11,7 @@ import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.content.IntentCompat
+import com.example.mymediaplayer.shared.BrowseLog
 import com.example.mymediaplayer.shared.MyMusicService
 import com.example.mymediaplayer.shared.StorageProfile
 
@@ -35,11 +36,11 @@ class BluetoothAutoPlayReceiver : BroadcastReceiver() {
 
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(KEY_BT_AUTOPLAY_ENABLED, false)) {
-            record(prefs, "disabled")
+            record(context, prefs, "disabled")
             return
         }
         if (!hasBluetoothConnectPermission(context)) {
-            record(prefs, "no_permission")
+            record(context, prefs, "no_permission")
             return
         }
 
@@ -48,12 +49,12 @@ class BluetoothAutoPlayReceiver : BroadcastReceiver() {
         } catch (e: Exception) {
             null
         } ?: run {
-            record(prefs, "no_device")
+            record(context, prefs, "no_device")
             return
         }
 
         val address = runCatching { device.address }.getOrNull() ?: run {
-            record(prefs, "no_address")
+            record(context, prefs, "no_address")
             return
         }
         val allowlist = trustedAddresses(prefs)
@@ -62,25 +63,25 @@ class BluetoothAutoPlayReceiver : BroadcastReceiver() {
 
         @Suppress("MissingPermission")
         if (runCatching { device.bondState }.getOrNull() != BluetoothDevice.BOND_BONDED) {
-            record(prefs, "unbonded_device", address, name)
+            record(context, prefs, "unbonded_device", address, name)
             return
         }
 
         if (address !in allowlist) {
-            record(prefs, "untrusted_device", address, name)
+            record(context, prefs, "untrusted_device", address, name)
             return
         }
 
         val hasResumeTrack = !prefs.getString(KEY_RESUME_MEDIA_URI, null).isNullOrBlank()
         if (!hasResumeTrack) {
-            record(prefs, "no_resume_track", address, name)
+            record(context, prefs, "no_resume_track", address, name)
             return
         }
 
         val now = SystemClock.elapsedRealtime()
         val last = prefs.getLong(KEY_BT_LAST_AUTOPLAY_MS, 0L)
         if (now - last < 3000L) {
-            record(prefs, "throttled", address, name)
+            record(context, prefs, "throttled", address, name)
             return
         }
         prefs.edit { putLong(KEY_BT_LAST_AUTOPLAY_MS, now) }
@@ -92,7 +93,7 @@ class BluetoothAutoPlayReceiver : BroadcastReceiver() {
             .onFailure {
                 runCatching { ContextCompat.startForegroundService(context, serviceIntent) }
             }
-        record(prefs, "triggered", address, name)
+        record(context, prefs, "triggered", address, name)
     }
 
     private fun hasBluetoothConnectPermission(context: Context): Boolean {
@@ -104,11 +105,14 @@ class BluetoothAutoPlayReceiver : BroadcastReceiver() {
     }
 
     private fun record(
+        context: Context,
         prefs: android.content.SharedPreferences,
         reason: String,
         device: String? = null,
         deviceName: String? = null
     ) {
+        // The log can be shared, so it leaves out which device it was.
+        BrowseLog.get(context).add("Bluetooth device connected, auto-play: $reason")
         prefs.edit {
             putLong(KEY_BT_LAST_EVENT_MS, SystemClock.elapsedRealtime())
             putString(KEY_BT_LAST_REASON, reason)
