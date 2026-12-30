@@ -77,15 +77,6 @@ class MyMusicServiceAudioFocusTest {
     }
 
     @Test
-    fun bluetoothAutoPlay_showsItsNotificationEvenIfTheSongCannotStartYet() {
-        setFocusResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
-
-        service.onStartCommand(android.content.Intent(MyMusicService.ACTION_BT_AUTOPLAY), 0, 1)
-
-        assertNotNull(shadowOf(service).lastForegroundNotification)
-    }
-
-    @Test
     fun refusedFocus_leavesTrackPausedAndRetries() {
         setFocusResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
 
@@ -102,6 +93,15 @@ class MyMusicServiceAudioFocusTest {
 
         assertFalse(service.isAwaitingAudioFocus())
         assertTrue((getField("mediaPlayer") as MediaPlayer).isPlaying)
+    }
+
+    @Test
+    fun bluetoothAutoPlay_showsItsNotificationEvenIfTheSongCannotStartYet() {
+        setFocusResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+
+        service.onStartCommand(android.content.Intent(MyMusicService.ACTION_BT_AUTOPLAY), 0, 1)
+
+        assertNotNull(shadowOf(service).lastForegroundNotification)
     }
 
     @Test
