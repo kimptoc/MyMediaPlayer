@@ -65,4 +65,10 @@ class BrowseLogTest {
         assertEquals("the newest lines are kept, with none missing", (100 - kept.size until 100).map { "line$it" }, kept)
         assertTrue("kept ${kept.size}", kept.size in 10..30)
     }
+
+    @Test
+    fun searchTextIsLeftOutOfListIds() {
+        assertEquals("search_query:(hidden)", MyMusicService.listIdForLog("search_query:pat%20benatar"))
+        assertEquals("album:Best%20Shots", MyMusicService.listIdForLog("album:Best%20Shots"))
+    }
 }

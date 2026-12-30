@@ -316,6 +316,11 @@ class MyMusicService : MediaBrowserServiceCompat() {
         private const val FOCUS_GENRE = "vnd.android.cursor.dir/genre"
         private const val FOCUS_TITLE = "vnd.android.cursor.item/audio"
 
+        /** [listId] without what the user searched for, as the log is kept and can be shared. */
+        @VisibleForTesting
+        internal fun listIdForLog(listId: String): String =
+            if (listId.startsWith(SEARCH_QUERY_PREFIX)) SEARCH_QUERY_PREFIX + "(hidden)" else listId
+
         private val SEARCH_PREFIX_REGEX = Regex("^(?:\\s*(?:play|shuffle)\\b\\s*)+")
         private val SHUFFLE_REGEX = Regex("\\bshuffle\\b")
         // A request for Christmas music in general, not a song with Christmas in its name
@@ -1197,7 +1202,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
 
     override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaItem>>) {
-        browseLog.add("onLoadChildren($parentId) isScanning=$isScanning cachedFiles=${mediaCacheService.cachedFilesCount}")
+        browseLog.add("onLoadChildren(${listIdForLog(parentId)}) isScanning=$isScanning cachedFiles=${mediaCacheService.cachedFilesCount}")
         if (parentId == RECENT_ROOT_ID) {
             // Answered at once from the saved snapshot: the system asks this at boot, often
             // before the library cache has loaded.
@@ -1970,7 +1975,10 @@ class MyMusicService : MediaBrowserServiceCompat() {
      * line to see whether a list was refreshed while it was open (#570).
      */
     private fun notifyListChanged(parentId: String, reason: String) {
-        browseLog.add("notifyChildrenChanged($parentId) reason=$reason lastBrowsed=$lastBrowseParentId")
+        browseLog.add(
+            "notifyChildrenChanged(${listIdForLog(parentId)}) reason=$reason " +
+                "lastBrowsed=${lastBrowseParentId?.let(::listIdForLog)}"
+        )
         notifyChildrenChanged(parentId)
     }
 
