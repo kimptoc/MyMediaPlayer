@@ -1230,14 +1230,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     containing.add(candidate.uriString)
                 }
             }
-            val cur = _uiState.value
-            if (cur.playlist.songPlaylistsDialogSong?.uriString != song.uriString) return@launch
-            _uiState.value = cur.copy(
-                playlist = cur.playlist.copy(
-                    songPlaylistsContainingUris = containing,
-                    songPlaylistsLoading = false
+            // Check and write in one step, so closing the dialog meanwhile can't be undone.
+            _uiState.update { cur ->
+                if (cur.playlist.songPlaylistsDialogSong?.uriString != song.uriString) return@update cur
+                cur.copy(
+                    playlist = cur.playlist.copy(
+                        songPlaylistsContainingUris = containing,
+                        songPlaylistsLoading = false
+                    )
                 )
-            )
+            }
         }
     }
 
