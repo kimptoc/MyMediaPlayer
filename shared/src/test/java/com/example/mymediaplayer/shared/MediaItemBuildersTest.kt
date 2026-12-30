@@ -232,4 +232,14 @@ class MediaItemBuildersTest {
     fun fitToSend_sendsNothingForAnEmptyList() {
         assertEquals(emptyList<MediaItem>() to 0, fitToSend(emptyList()))
     }
+
+    @Test
+    fun shortenedListNote_countsSongsButNotTheButtons() {
+        val songs = (0 until 1200).map { MediaFileInfo("uri$it", "Song $it.mp3", 1L, title = "Song $it") }
+        val items = buildSongListItems(songs, "smart_playlist:recently_added")
+
+        val note = shortenedListNote(items.take(802), items)
+
+        assertEquals("Showing the first %,d of %,d".format(800, 1200), note.description.title)
+    }
 }

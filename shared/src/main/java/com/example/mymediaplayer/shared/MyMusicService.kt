@@ -1285,7 +1285,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
         val (sent, bytes) = fitToSend(items)
         val shortened = if (sent.size < items.size) " shortened from ${items.size}" else ""
         browseLog.add("sending ${listIdForLog(listId)}: ${sent.size} items, $bytes bytes$shortened")
-        for (result in results) result.sendResult(sent.toMutableList())
+        val shown = if (sent.size < items.size) sent + shortenedListNote(sent, items) else sent
+        for (result in results) result.sendResult(shown.toMutableList())
     }
 
     override fun onSearch(query: String, extras: Bundle?, result: Result<MutableList<MediaItem>>) {

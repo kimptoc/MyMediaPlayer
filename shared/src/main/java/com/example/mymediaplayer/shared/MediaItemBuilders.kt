@@ -94,3 +94,15 @@ internal fun fitToSend(items: List<MediaItem>, maxBytes: Int = MAX_LIST_BYTES): 
         parcel.recycle()
     }
 }
+
+/** The last row of a list that was cut short, saying how much of [all] is [shown]. */
+internal fun shortenedListNote(shown: List<MediaItem>, all: List<MediaItem>): MediaItem {
+    fun entries(items: List<MediaItem>) = items.count { it.mediaId?.startsWith("action:") != true }
+    return MediaItem(
+        MediaDescriptionCompat.Builder()
+            .setMediaId("list_shortened")
+            .setTitle("Showing the first %,d of %,d".format(entries(shown), entries(all)))
+            .build(),
+        MediaItem.FLAG_BROWSABLE
+    )
+}
