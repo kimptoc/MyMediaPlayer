@@ -3,6 +3,7 @@ package com.example.mymediaplayer.shared
 import android.content.Context
 import android.net.Uri
 import android.os.Looper
+import android.support.v4.media.session.MediaControllerCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +69,29 @@ class PlayHistoryTest {
             service.buildMediaItems("smart_playlist:most_played").map { it.description.title.toString() }
                 .filter { it.startsWith("Song") }.toSet()
         )
+    }
+
+    @Test
+    fun songPausedBeforeItStarts_isCountedOnceWhenItPlays() {
+        val service = startService()
+        service.playProvidedUriListForTesting(songs.map { it.uriString }, shuffle = false, queueTitle = "All Songs")
+        service.handlePauseForTesting()
+        idle()
+        assertEquals(PlaybackStateCompat.STATE_PAUSED, service.state())
+        assertEquals(emptyMap<String, Int>(), PlayHistory.read(context).counts)
+
+        service.handlePlayForTesting()
+        idle()
+        assertEquals(PlaybackStateCompat.STATE_PLAYING, service.state())
+        awaitCounts(1 to 1)
+
+        service.handlePauseForTesting()
+        idle()
+        service.handlePlayForTesting()
+        idle()
+        service.handleSkipToNextForTesting()
+        idle()
+        awaitCounts(1 to 1, 2 to 1)
     }
 
     @Test
@@ -150,6 +174,8 @@ class PlayHistoryTest {
             .putString("last_played_at", "a\t-1\nb\t9").commit()
         assertEquals(PlayHistory(mapOf("a" to 2), mapOf("b" to 9L)), PlayHistory.read(context))
     }
+
+    private fun MyMusicService.state() = MediaControllerCompat(this, sessionToken!!).playbackState.state
 
     private fun phoneSettings() = context.getSharedPreferences("mymediaplayer_prefs", Context.MODE_PRIVATE)
 

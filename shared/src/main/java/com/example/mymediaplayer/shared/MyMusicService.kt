@@ -2278,8 +2278,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                     clearMissingRun()
                     val pending = pendingResumePositionMs
                     if (pending != null && pending > 0L) {
-                        runCatching { seekTo(pending.toInt()) }
-                        startsPartway = true
+                        startsPartway = runCatching { seekTo(pending.toInt()) }.isSuccess
                     }
                     pendingResumePositionMs = null
                     unduckIfNeeded()
@@ -2518,11 +2517,26 @@ class MyMusicService : MediaBrowserServiceCompat() {
         prepareAndStartMediaPlayer(fileInfo)
     }
 
+    private class UnrecordedPlay(val player: MediaPlayer, val uriString: String, val startsPartway: Boolean)
+
+    /** The song that's ready to play but hasn't started yet, until its play is recorded (#585). */
+    private var unrecordedPlay: UnrecordedPlay? = null
+
+    /** Records the play when [player] first starts, and not when it's resumed after a pause. */
+    private fun recordPlayOnce(player: MediaPlayer) {
+        val play = unrecordedPlay?.takeIf { it.player === player } ?: return
+        unrecordedPlay = null
+        serviceScope.launch {
+            PlayHistory.record(this@MyMusicService, play.uriString, play.startsPartway)
+        }
+    }
+
     private fun maybeSpeakTrackIntroThenStart(
         fileInfo: MediaFileInfo,
         preparedPlayer: MediaPlayer,
         startsPartway: Boolean
     ) {
+        unrecordedPlay = UnrecordedPlay(preparedPlayer, fileInfo.uriString, startsPartway)
         val onComplete: () -> Unit = {
             mainHandler.post {
                 if (mediaPlayer !== preparedPlayer) return@post
@@ -2536,9 +2550,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 runCatching {
                     preparedPlayer.start()
                     updatePlaybackState(PlaybackStateCompat.STATE_PLAYING)
-                    serviceScope.launch {
-                        PlayHistory.record(this@MyMusicService, fileInfo.uriString, startsPartway)
-                    }
+                    recordPlayOnce(preparedPlayer)
                     savePlaybackSnapshot()
                 }.onFailure { error ->
                     Log.w("MyMusicService", "Failed to start playback after intro", error)
@@ -3846,6 +3858,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             release()
         }
         mediaPlayer = null
+        unrecordedPlay = null
     }
 
     private fun handlePause() {
@@ -3879,6 +3892,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
         if (!player.isPlaying) {
             player.start()
             updatePlaybackState(PlaybackStateCompat.STATE_PLAYING)
+            // Only counts a song that was paused before it had started.
+            recordPlayOnce(player)
             savePlaybackSnapshot()
         }
     }
