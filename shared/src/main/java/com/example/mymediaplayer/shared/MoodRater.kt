@@ -47,13 +47,14 @@ internal class MoodRater(
     ): Outcome {
         for (batch in songs.chunked(batchSize)) {
             var attempt = 1
+            var offlineAttempt = 1
             while (true) {
                 val reply = try {
                     ask(batch, apiKey)
                 } catch (e: IOException) {
                     Log.w(TAG, "Could not reach Gemini: ${e.javaClass.simpleName}")
-                    if (attempt == MAX_ATTEMPTS) return Outcome.OFFLINE
-                    attempt++
+                    if (offlineAttempt == MAX_ATTEMPTS) return Outcome.OFFLINE
+                    offlineAttempt++
                     delay(offlineRetryDelayMs)
                     continue
                 }

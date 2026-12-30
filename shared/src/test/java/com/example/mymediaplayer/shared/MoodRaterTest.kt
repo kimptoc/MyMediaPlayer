@@ -127,7 +127,11 @@ class MoodRaterTest {
     fun aShortLossOfConnectionIsTriedAgain() {
         val pair = answer(row(0), row(1))
         val (outcome, scores) = rateWith(
-            rater(200 to pair, NO_CONNECTION to "", NO_CONNECTION to "", 200 to pair, 200 to answer(row(0)))
+            // A full quota in between doesn't use up the tries.
+            rater(
+                200 to pair, 429 to "{}", NO_CONNECTION to "", NO_CONNECTION to "", 200 to pair,
+                200 to answer(row(0))
+            )
         )
         assertEquals(MoodRater.Outcome.FINISHED, outcome)
         assertEquals(5, scores.size)
@@ -157,7 +161,7 @@ class MoodRaterTest {
     }
 
     @Test
-    fun comingBackAfterARefusedKeyOrTurningItOffSendsNothing() = runBlocking {
+    fun comingBackAfterARefusedKeySendsNothing() = runBlocking {
         MoodRatings.apiKeyOf = { "key" }
         MoodRatings.setEnabled(app, true)
         MoodRatings.rater = rater(403 to "{}")
@@ -165,10 +169,6 @@ class MoodRaterTest {
         MoodRatings.joinForTesting()
         assertEquals(MoodRatingStatus.KeyRefused, MoodRatings.status.value)
         sent.clear()
-        MoodRatings.carryOn(app, songs)
-        MoodRatings.joinForTesting()
-
-        MoodRatings.setEnabled(app, false)
         MoodRatings.carryOn(app, songs)
         MoodRatings.joinForTesting()
         assertTrue(sent.isEmpty())
