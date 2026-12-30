@@ -1,6 +1,7 @@
 package com.example.mymediaplayer.shared
 
 import android.net.Uri
+import android.os.Parcel
 import android.support.v4.media.MediaBrowserCompat.MediaItem
 import android.support.v4.media.MediaDescriptionCompat
 
@@ -54,12 +55,13 @@ internal fun buildCategoryListItems(
     categories: List<String>,
     prefix: String,
     counts: Map<String, Int>? = null,
-    iconUri: Uri? = null
+    iconUri: Uri? = null,
+    titleOf: (String) -> String = { it }
 ): List<MediaItem> {
     return categories.map { category ->
         val builder = MediaDescriptionCompat.Builder()
             .setMediaId(prefix + Uri.encode(category))
-            .setTitle(category)
+            .setTitle(titleOf(category))
         val count = counts?.get(category)
         if (count != null) {
             builder.setSubtitle("$count song${if (count != 1) "s" else ""}")
@@ -69,4 +71,38 @@ internal fun buildCategoryListItems(
         }
         MediaItem(builder.build(), MediaItem.FLAG_BROWSABLE)
     }
+}
+
+/**
+ * The most that one list may take up when sent to Android Auto. Android fails to send somewhere above
+ * 500 KB, and then Android Auto waits for the list for ever (#587).
+ */
+internal const val MAX_LIST_BYTES = 350_000
+
+/** As many of [items] as can be sent at once, and the size they take up. */
+internal fun fitToSend(items: List<MediaItem>, maxBytes: Int = MAX_LIST_BYTES): Pair<List<MediaItem>, Int> {
+    val parcel = Parcel.obtain()
+    try {
+        var bytes = 0
+        items.forEachIndexed { index, item ->
+            parcel.writeParcelable(item, 0)
+            if (parcel.dataSize() > maxBytes) return items.take(index) to bytes
+            bytes = parcel.dataSize()
+        }
+        return items to bytes
+    } finally {
+        parcel.recycle()
+    }
+}
+
+/** The last row of a list that was cut short, saying how much of [all] is [shown]. */
+internal fun shortenedListNote(shown: List<MediaItem>, all: List<MediaItem>): MediaItem {
+    fun entries(items: List<MediaItem>) = items.count { it.mediaId?.startsWith("action:") != true }
+    return MediaItem(
+        MediaDescriptionCompat.Builder()
+            .setMediaId("list_shortened")
+            .setTitle("Showing the first %,d of %,d".format(entries(shown), entries(all)))
+            .build(),
+        0 // Only a message. Android Auto 18.3 still opens it, as an empty list.
+    )
 }

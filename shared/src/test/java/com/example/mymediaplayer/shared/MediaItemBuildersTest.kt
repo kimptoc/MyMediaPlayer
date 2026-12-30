@@ -4,6 +4,7 @@ import android.net.Uri
 import android.support.v4.media.MediaBrowserCompat.MediaItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -212,4 +213,33 @@ class MediaItemBuildersTest {
         assertEquals("", result[0].description.title)
     }
 
+
+    // #587: Android fails to send a list that is too big, so only the start of it is sent.
+    @Test
+    fun fitToSend_keepsTheStartOfAListThatIsTooBig() {
+        val items = buildSongItems((0 until 100).map { MediaFileInfo("uri$it", "Song $it.mp3", 1L, title = "Song $it") })
+        val (all, allBytes) = fitToSend(items)
+        assertEquals(items, all)
+
+        val (some, someBytes) = fitToSend(items, maxBytes = allBytes / 2)
+
+        assertEquals(items.take(some.size), some)
+        assertTrue("${some.size}", some.size in 40..60)
+        assertTrue("$someBytes", someBytes <= allBytes / 2)
+    }
+
+    @Test
+    fun fitToSend_sendsNothingForAnEmptyList() {
+        assertEquals(emptyList<MediaItem>() to 0, fitToSend(emptyList()))
+    }
+
+    @Test
+    fun shortenedListNote_countsSongsButNotTheButtons() {
+        val songs = (0 until 1200).map { MediaFileInfo("uri$it", "Song $it.mp3", 1L, title = "Song $it") }
+        val items = buildSongListItems(songs, "smart_playlist:recently_added")
+
+        val note = shortenedListNote(items.take(802), items)
+
+        assertEquals("Showing the first %,d of %,d".format(800, 1200), note.description.title)
+    }
 }

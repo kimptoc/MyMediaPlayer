@@ -102,9 +102,11 @@ class MyMusicService : MediaBrowserServiceCompat() {
         private const val DECADE_PREFIX = "decade:"
         private const val DECADE_SONG_LETTER_PREFIX = "decade_song_letter:"
         private const val ARTIST_LETTER_PREFIX = "artist_letter:"
+        private const val ALBUM_LETTER_PREFIX = "album_letter:"
         private const val GENRE_LETTER_PREFIX = "genre_letter:"
         private const val SONG_LETTER_PREFIX = "song_letter:"
         private const val SONG_BUCKET_THRESHOLD = 500
+        private const val ALBUM_BUCKET_THRESHOLD = 500
         private val SEARCH_INTENT_SANITIZE_REGEX = Regex("[<>]")
         private const val ACTION_PLAY_ALL_PREFIX = "action:play_all:"
         private const val ACTION_SHUFFLE_PREFIX = "action:shuffle:"
@@ -1266,7 +1268,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             serviceScope.launch {
                 try {
                     if (needsMetadataIndexes(parentId)) ensureMetadataIndexes()
-                    result.sendResult(buildMediaItems(parentId).toMutableList())
+                    sendList(parentId, buildMediaItems(parentId), result)
                 } catch (e: Exception) {
                     Log.e("MyMusicService", "Failed to build media items for $parentId", e)
                     result.sendResult(mutableListOf())
@@ -1275,11 +1277,20 @@ class MyMusicService : MediaBrowserServiceCompat() {
             return
         }
 
-        result.sendResult(buildMediaItems(parentId).toMutableList())
+        sendList(parentId, buildMediaItems(parentId), result)
+    }
+
+    /** Sends as much of a list as Android can carry. Playing it still uses every song (#587). */
+    private fun sendList(listId: String, items: List<MediaItem>, vararg results: Result<MutableList<MediaItem>>) {
+        val (sent, bytes) = fitToSend(items)
+        val shortened = if (sent.size < items.size) " shortened from ${items.size}" else ""
+        browseLog.add("sending ${listIdForLog(listId)}: ${sent.size} items, $bytes bytes$shortened")
+        val shown = if (sent.size < items.size) sent + shortenedListNote(sent, items) else sent
+        for (result in results) result.sendResult(shown.toMutableList())
     }
 
     override fun onSearch(query: String, extras: Bundle?, result: Result<MutableList<MediaItem>>) {
-        result.sendResult(searchForItems(query).toMutableList())
+        sendList(SEARCH_ID, searchForItems(query), result)
     }
 
     /** Runs a search from Android Auto's search box. Apart from [onSearch] because a test can't make its Result. */
@@ -1342,6 +1353,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             parentId.startsWith(SMART_PLAYLIST_PREFIX) -> buildMediaItemsForSmartPlaylist(parentId)
             parentId.startsWith(PLAYLIST_PREFIX) -> buildMediaItemsForPlaylist(parentId)
             parentId.startsWith(ALBUM_PREFIX) -> buildMediaItemsForAlbum(parentId)
+            parentId.startsWith(ALBUM_LETTER_PREFIX) -> buildMediaItemsForAlbumLetter(parentId)
             parentId.startsWith(GENRE_PREFIX) -> buildMediaItemsForGenre(parentId)
             parentId.startsWith(GENRE_SONG_LETTER_PREFIX) -> buildMediaItemsForGenreSongLetter(parentId)
             parentId.startsWith(ARTIST_PREFIX) -> buildMediaItemsForArtist(parentId)
@@ -1381,6 +1393,13 @@ class MyMusicService : MediaBrowserServiceCompat() {
             return buildSongListItems(mediaCacheService.songsForAlbum(album), ALBUM_PREFIX + Uri.encode(album), CarIcon.TRACK.uri(this))
     }
 
+    private fun buildMediaItemsForAlbumLetter(parentId: String): List<MediaItem> {
+            ensureMetadataIndexes()
+            return buildAlbumItems(
+                filterByLetter(mediaCacheService.albums(), Uri.decode(parentId.removePrefix(ALBUM_LETTER_PREFIX)))
+            )
+    }
+
     private fun buildMediaItemsForGenre(parentId: String): List<MediaItem> {
             ensureMetadataIndexes()
             val genre = Uri.decode(parentId.removePrefix(GENRE_PREFIX))
@@ -1400,11 +1419,10 @@ class MyMusicService : MediaBrowserServiceCompat() {
             val parts = parseBucketParts(parentId, GENRE_SONG_LETTER_PREFIX) ?: return emptyList()
             val genre = parts.first
             val letter = parts.second
-            val songs = mediaCacheService.songsForGenre(genre)
-            val filtered = filterSongsByLetter(songs, letter)
             return buildSongLetterItems(
-                GENRE_SONG_LETTER_PREFIX + Uri.encode(genre) + ":" + Uri.encode(letter),
-                filtered
+                GENRE_SONG_LETTER_PREFIX + Uri.encode(genre) + ":",
+                letter,
+                mediaCacheService.songsForGenre(genre)
             )
     }
 
@@ -1444,11 +1462,10 @@ class MyMusicService : MediaBrowserServiceCompat() {
             val parts = parseBucketParts(parentId, DECADE_SONG_LETTER_PREFIX) ?: return emptyList()
             val decade = parts.first
             val letter = parts.second
-            val songs = mediaCacheService.songsForDecade(decade)
-            val filtered = filterSongsByLetter(songs, letter)
             return buildSongLetterItems(
-                DECADE_SONG_LETTER_PREFIX + Uri.encode(decade) + ":" + Uri.encode(letter),
-                filtered
+                DECADE_SONG_LETTER_PREFIX + Uri.encode(decade) + ":",
+                letter,
+                mediaCacheService.songsForDecade(decade)
             )
     }
 
@@ -1464,11 +1481,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
 
     private fun buildMediaItemsForSongLetter(parentId: String): List<MediaItem> {
             val letter = Uri.decode(parentId.removePrefix(SONG_LETTER_PREFIX))
-            val filtered = filterSongsByLetter(mediaCacheService.cachedMusicFiles, letter)
-            return buildSongLetterItems(
-                SONG_LETTER_PREFIX + Uri.encode(letter),
-                filtered
-            )
+            return buildSongLetterItems(SONG_LETTER_PREFIX, letter, mediaCacheService.cachedMusicFiles)
     }
 
     private fun buildMediaItemsForId(parentId: String): List<MediaItem> {
@@ -1554,7 +1567,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     private fun buildSongsAllItems(): List<MediaItem> {
         val titles = mediaCacheService.cachedMusicFiles.map { it.cleanTitle }
         return buildCategoryListItems(
-            buildLetterBuckets(titles),
+            LetterBuckets.count(titles).keys.toList(),
             SONG_LETTER_PREFIX,
             iconUri = CarIcon.SONGS.uri(this)
         )
@@ -1573,13 +1586,22 @@ class MyMusicService : MediaBrowserServiceCompat() {
 
     private fun buildAlbumsItems(): List<MediaItem> {
         ensureMetadataIndexes()
+        val albums = mediaCacheService.albums()
+        if (albums.size <= ALBUM_BUCKET_THRESHOLD) return buildAlbumItems(albums)
         return buildCategoryListItems(
-            mediaCacheService.albums(),
+            LetterBuckets.count(albums).keys.toList(),
+            ALBUM_LETTER_PREFIX,
+            iconUri = CarIcon.ALBUMS.uri(this)
+        )
+    }
+
+    private fun buildAlbumItems(albums: List<String>): List<MediaItem> =
+        buildCategoryListItems(
+            albums,
             ALBUM_PREFIX,
             buildAlbumCounts(mediaCacheService.cachedMusicFiles),
             CarIcon.ALBUMS.uri(this)
         )
-    }
 
     private fun buildGenresItems(): List<MediaItem> {
         ensureMetadataIndexes()
@@ -1594,7 +1616,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     private fun buildArtistsItems(): List<MediaItem> {
         ensureMetadataIndexes()
         return buildCategoryListItems(
-            buildLetterBuckets(mediaCacheService.artists()),
+            LetterBuckets.count(mediaCacheService.artists()).keys.toList(),
             ARTIST_LETTER_PREFIX,
             iconUri = CarIcon.ARTISTS.uri(this)
         )
@@ -1671,42 +1693,6 @@ class MyMusicService : MediaBrowserServiceCompat() {
         return items
     }
 
-    private fun buildLetterBuckets(values: List<String>): List<String> {
-        val seenLetters = BooleanArray(26)
-        var hasOther = false
-
-        for (value in values) {
-            var foundNonWhitespace = false
-            for (i in 0 until value.length) {
-                val c = value[i]
-                if (!c.isWhitespace()) {
-                    foundNonWhitespace = true
-                    val u = c.uppercaseChar()
-                    if (u in 'A'..'Z') {
-                        seenLetters[u - 'A'] = true
-                    } else {
-                        hasOther = true
-                    }
-                    break
-                }
-            }
-            if (!foundNonWhitespace) {
-                hasOther = true
-            }
-        }
-
-        val result = ArrayList<String>(27)
-        for (i in 0..25) {
-            if (seenLetters[i]) {
-                result.add((i + 'A'.code).toChar().toString())
-            }
-        }
-        if (hasOther) {
-            result.add("#")
-        }
-        return result
-    }
-
     internal data class PlaylistBrowseEntry(
         val mediaId: String,
         val title: String,
@@ -1761,33 +1747,11 @@ class MyMusicService : MediaBrowserServiceCompat() {
         return discoveredEntries + smartEntries
     }
 
-    private fun filterByLetter(values: List<String>, letter: String): List<String> {
-        if (letter == "#") {
-            return values.filter {
-                val first = it.firstOrNull { !it.isWhitespace() }?.uppercaseChar()
-                first == null || first !in 'A'..'Z'
-            }.sorted()
-        }
-        val target = letter.firstOrNull()?.uppercaseChar() ?: return emptyList()
-        return values.filter {
-            it.firstOrNull { !it.isWhitespace() }?.uppercaseChar() == target
-        }.sorted()
-    }
+    private fun filterByLetter(values: List<String>, letter: String): List<String> =
+        values.filter { LetterBuckets.contains(letter, it) }.sorted()
 
-    private fun filterSongsByLetter(
-        songs: List<MediaFileInfo>,
-        letter: String
-    ): List<MediaFileInfo> {
-        val target = letter.firstOrNull()?.uppercaseChar()
-        return songs.filter { file ->
-            val first = file.cleanTitle.firstOrNull { !it.isWhitespace() }?.uppercaseChar()
-            if (letter == "#") {
-                first == null || first !in 'A'..'Z'
-            } else {
-                target != null && first == target
-            }
-        }
-    }
+    private fun filterSongsByLetter(songs: List<MediaFileInfo>, letter: String): List<MediaFileInfo> =
+        songs.filter { LetterBuckets.contains(letter, it.cleanTitle) }
 
     private fun buildAlbumCounts(files: List<MediaFileInfo>): Map<String, Int> =
         files.groupingBy { file ->
@@ -1801,36 +1765,6 @@ class MyMusicService : MediaBrowserServiceCompat() {
 
     private fun buildGenreCounts(files: List<MediaFileInfo>): Map<String, Int> =
         files.groupingBy(::libraryGenreOf).eachCount()
-
-    @VisibleForTesting
-    internal fun buildSongLetterBuckets(songs: List<MediaFileInfo>): List<String> {
-        val presentLetters = BooleanArray(26)
-        var hasOther = false
-        for (song in songs) {
-            val firstChar = song.cleanTitle.firstOrNull { !it.isWhitespace() }?.uppercaseChar()
-            if (firstChar != null && firstChar in 'A'..'Z') {
-                presentLetters[firstChar - 'A'] = true
-            } else {
-                hasOther = true
-            }
-        }
-        val result = mutableListOf<String>()
-        for (i in presentLetters.indices) {
-            if (presentLetters[i]) {
-                result.add((i + 'A'.code).toChar().toString())
-            }
-        }
-        if (hasOther) result.add("#")
-        return result
-    }
-
-    @VisibleForTesting
-    internal fun buildSongLetterCounts(songs: List<MediaFileInfo>): Map<String, Int> {
-        return songs.groupingBy { song ->
-            val first = song.cleanTitle.firstOrNull { !it.isWhitespace() }?.uppercaseChar()
-            if (first != null && first in 'A'..'Z') first.toString() else "#"
-        }.eachCount()
-    }
 
     private fun buildPlayAllShuffleItems(listKey: String): List<MediaItem> {
         val items = mutableListOf<MediaItem>()
@@ -1860,20 +1794,24 @@ class MyMusicService : MediaBrowserServiceCompat() {
         listKey: String,
         bucketPrefix: String
     ): List<MediaItem> {
-        return buildPlayAllShuffleItems(listKey) + buildCategoryListItems(
-            buildSongLetterBuckets(songs),
-            bucketPrefix,
-            buildSongLetterCounts(songs),
-            CarIcon.SONGS.uri(this)
-        )
+        return buildPlayAllShuffleItems(listKey) +
+            buildSongLetters(LetterBuckets.count(songs.map { it.cleanTitle }), bucketPrefix)
     }
 
+    private fun buildSongLetters(counts: Map<String, Int>, bucketPrefix: String): List<MediaItem> =
+        buildCategoryListItems(counts.keys.toList(), bucketPrefix, counts, CarIcon.SONGS.uri(this), LetterBuckets::title)
+
+    /** The songs under one letter, or that letter split further if there are too many to send (#587). */
     private fun buildSongLetterItems(
-        listKey: String,
-        songs: List<MediaFileInfo>
+        bucketPrefix: String,
+        letter: String,
+        allSongs: List<MediaFileInfo>
     ): List<MediaItem> {
-        return buildPlayAllShuffleItems(listKey) +
-            buildSongItems(songs, CarIcon.TRACK.uri(this))
+        val songs = filterSongsByLetter(allSongs, letter)
+        val smaller = LetterBuckets.split(songs.map { it.cleanTitle }, letter)
+        return buildPlayAllShuffleItems(bucketPrefix + Uri.encode(letter)) +
+            if (smaller != null) buildSongLetters(smaller, bucketPrefix)
+            else buildSongItems(songs, CarIcon.TRACK.uri(this))
     }
 
     @VisibleForTesting
@@ -1888,7 +1826,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     @VisibleForTesting
     internal fun formatBucketTitle(value: String, prefix: String): String? {
         val parts = parseBucketParts(value, prefix) ?: return null
-        return "${parts.first} • ${parts.second}"
+        return "${parts.first} • ${LetterBuckets.title(parts.second)}"
     }
 
     @VisibleForTesting
@@ -2138,10 +2076,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             }
 
         for ((parentId, results) in pending) {
-            val items = buildMediaItems(parentId).toMutableList()
-            for (result in results) {
-                result.sendResult(items)
-            }
+            sendList(parentId, buildMediaItems(parentId), *results.toTypedArray())
         }
     }
 
@@ -2151,6 +2086,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             parentId.startsWith(ALBUM_PREFIX) || parentId.startsWith(GENRE_PREFIX) ||
             parentId.startsWith(ARTIST_PREFIX) || parentId.startsWith(DECADE_PREFIX) ||
             parentId.startsWith(ARTIST_LETTER_PREFIX) || parentId.startsWith(GENRE_LETTER_PREFIX) ||
+            parentId.startsWith(ALBUM_LETTER_PREFIX) ||
             parentId.startsWith(GENRE_SONG_LETTER_PREFIX) || parentId.startsWith(DECADE_SONG_LETTER_PREFIX)
 
     internal fun parentRequiresLoadedCache(parentId: String): Boolean {
@@ -3219,7 +3155,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 Uri.decode(listKey.removePrefix(DECADE_PREFIX))
             listKey.startsWith(SONG_LETTER_PREFIX) -> {
                 val letter = Uri.decode(listKey.removePrefix(SONG_LETTER_PREFIX))
-                "Songs $letter"
+                "Songs ${LetterBuckets.title(letter)}"
             }
             listKey.startsWith(GENRE_SONG_LETTER_PREFIX) -> {
                 formatBucketTitle(listKey, GENRE_SONG_LETTER_PREFIX) ?: "Playlist"
@@ -3441,7 +3377,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 Uri.decode(parentId.removePrefix(DECADE_PREFIX))
             parentId?.startsWith(SONG_LETTER_PREFIX) == true -> {
                 val letter = Uri.decode(parentId.removePrefix(SONG_LETTER_PREFIX))
-                "Songs $letter"
+                "Songs ${LetterBuckets.title(letter)}"
             }
             parentId?.startsWith(GENRE_SONG_LETTER_PREFIX) == true -> {
                 formatBucketTitle(parentId, GENRE_SONG_LETTER_PREFIX)
