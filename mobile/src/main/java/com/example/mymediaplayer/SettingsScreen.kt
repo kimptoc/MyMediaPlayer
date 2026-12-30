@@ -239,9 +239,9 @@ internal fun moodRatingText(status: MoodRatingStatus): String? = when (status) {
         "Rated ${status.rated} of ${status.total} songs. The rest will be tried again next time the app opens."
     MoodRatingStatus.NoKey -> "Add a Gemini key in AI Announcement Settings to start"
     MoodRatingStatus.KeyRefused -> "Gemini refused the request. Check your Gemini key."
-    MoodRatingStatus.Busy -> "Gemini's limit was reached. Rating carries on next time the app opens."
-    MoodRatingStatus.Offline -> "No connection to Gemini. Rating carries on next time the app opens."
-    MoodRatingStatus.Failed -> "Rating stopped. It will try again next time the app opens."
+    MoodRatingStatus.Busy -> "Gemini's limit was reached. Rating carries on when you come back to the app."
+    MoodRatingStatus.Offline -> "No connection to Gemini. Rating carries on when you come back to the app."
+    MoodRatingStatus.Failed -> "Rating stopped. It will try again when you come back to the app."
 }
 
 /** A titled radio group choosing when a kind of song is hidden (#546, #548). */

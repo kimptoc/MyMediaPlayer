@@ -709,6 +709,9 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // The Christmas season, or a Sunday, may have started or ended since the app was last opened.
         applyHidingToLibrary()
+        // A scan that's still going rates its songs when it ends.
+        val scan = viewModel.uiState.value.scan
+        if (!scan.isScanning) MoodRatings.carryOn(this, scan.scannedFiles)
     }
 
     override fun onDestroy() {

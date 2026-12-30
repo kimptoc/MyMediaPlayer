@@ -65,10 +65,11 @@ class MoodRaterTest {
         val client = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
             sent += Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
             val (code, body) = left.removeFirstOrNull() ?: throw IOException("offline")
+            if (code == NO_CONNECTION) throw IOException("offline")
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("")
                 .body(body.toResponseBody("application/json".toMediaType())).build()
         }).build()
-        return MoodRater(url = "https://gemini.test/", client = client, batchSize = 2, retryDelayMs = 0)
+        return MoodRater(url = "https://gemini.test/", client = client, batchSize = 2, retryDelayMs = 0, offlineRetryDelayMs = 0)
     }
 
     private fun rateWith(rater: MoodRater): Pair<MoodRater.Outcome, Map<String, MoodScore>> = runBlocking {
@@ -120,6 +121,57 @@ class MoodRaterTest {
         val (outcome, scores) = rateWith(rater(200 to answer(row(0), row(1))))
         assertEquals(MoodRater.Outcome.OFFLINE, outcome)
         assertEquals(2, scores.size)
+    }
+
+    @Test
+    fun aShortLossOfConnectionIsTriedAgain() {
+        val pair = answer(row(0), row(1))
+        val (outcome, scores) = rateWith(
+            // A full quota in between doesn't use up the tries.
+            rater(
+                200 to pair, 429 to "{}", NO_CONNECTION to "", NO_CONNECTION to "", 200 to pair,
+                200 to answer(row(0))
+            )
+        )
+        assertEquals(MoodRater.Outcome.FINISHED, outcome)
+        assertEquals(5, scores.size)
+    }
+
+    @Test
+    fun comingBackToTheAppRatesTheRest() = runBlocking {
+        val pair = answer(row(0), row(1))
+        MoodRatings.apiKeyOf = { "key" }
+        MoodRatings.setEnabled(app, true)
+        MoodRatings.rater = rater(200 to pair)
+        MoodRatings.rateLibrary(app, songs)
+        MoodRatings.joinForTesting()
+        assertEquals(MoodRatingStatus.Offline, MoodRatings.status.value)
+
+        sent.clear()
+        MoodRatings.rater = rater(200 to pair, 200 to answer(row(0)))
+        MoodRatings.carryOn(app, songs)
+        MoodRatings.joinForTesting()
+        assertEquals(MoodRatingStatus.Done, MoodRatings.status.value)
+        assertFalse(sent.any { it.contains("Song 1") })
+
+        sent.clear()
+        MoodRatings.carryOn(app, songs + songs[0].copy(title = "New"))
+        MoodRatings.joinForTesting()
+        assertTrue("finished runs are left alone", sent.isEmpty())
+    }
+
+    @Test
+    fun comingBackAfterARefusedKeySendsNothing() = runBlocking {
+        MoodRatings.apiKeyOf = { "key" }
+        MoodRatings.setEnabled(app, true)
+        MoodRatings.rater = rater(403 to "{}")
+        MoodRatings.rateLibrary(app, songs)
+        MoodRatings.joinForTesting()
+        assertEquals(MoodRatingStatus.KeyRefused, MoodRatings.status.value)
+        sent.clear()
+        MoodRatings.carryOn(app, songs)
+        MoodRatings.joinForTesting()
+        assertTrue(sent.isEmpty())
     }
 
     @Test
@@ -201,5 +253,10 @@ class MoodRaterTest {
         MoodRatings.joinForTesting()
         assertEquals(MoodRatingStatus.Done, MoodRatings.status.value)
         assertEquals(2, sent.size)
+    }
+
+    private companion object {
+        /** Stands for a request that never gets through. */
+        const val NO_CONNECTION = 0
     }
 }
