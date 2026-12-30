@@ -122,6 +122,18 @@ object MoodRatings {
         }
     }
 
+    /**
+     * Rates the rest of [files] if the last run stopped before the end for a reason that may have
+     * passed. Call when the user comes back to the app: Android can cut it off while the phone is
+     * locked.
+     */
+    fun carryOn(context: Context, files: List<MediaFileInfo>) {
+        when (_status.value) {
+            MoodRatingStatus.Offline, MoodRatingStatus.Busy, MoodRatingStatus.Failed -> rateLibrary(context, files)
+            else -> Unit
+        }
+    }
+
     /** The library that came in during the run that just [ended], or null to finish [run]. */
     @Synchronized
     private fun nextLibrary(run: Job, ended: MoodRatingStatus): List<MediaFileInfo>? {

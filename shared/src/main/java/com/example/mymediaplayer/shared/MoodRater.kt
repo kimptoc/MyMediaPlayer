@@ -20,7 +20,8 @@ internal class MoodRater(
     private val url: String = TtsModels.GEMINI_TEXT_URL,
     private val client: OkHttpClient = defaultClient,
     private val batchSize: Int = BATCH_SIZE,
-    private val retryDelayMs: Long = RETRY_DELAY_MS
+    private val retryDelayMs: Long = RETRY_DELAY_MS,
+    private val offlineRetryDelayMs: Long = OFFLINE_RETRY_DELAY_MS
 ) {
     enum class Outcome {
         /** Every batch was tried. */
@@ -51,7 +52,10 @@ internal class MoodRater(
                     ask(batch, apiKey)
                 } catch (e: IOException) {
                     Log.w(TAG, "Could not reach Gemini: ${e.javaClass.simpleName}")
-                    return Outcome.OFFLINE
+                    if (attempt == MAX_ATTEMPTS) return Outcome.OFFLINE
+                    attempt++
+                    delay(offlineRetryDelayMs)
+                    continue
                 }
                 when (reply) {
                     is Reply.Scores -> onScores(reply.byKey)
@@ -96,6 +100,8 @@ internal class MoodRater(
         private const val MAX_ATTEMPTS = 3
         // The free quota is counted by the minute.
         private const val RETRY_DELAY_MS = 60_000L
+        // Long enough to change network. A locked phone stays cut off for longer: see carryOn.
+        private const val OFFLINE_RETRY_DELAY_MS = 10_000L
 
         private val defaultClient by lazy {
             OkHttpClient.Builder()
