@@ -38,6 +38,17 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Lets the app hand the Android Auto log to the app chosen for sharing it. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
+
         <receiver
             android:name=".BluetoothAutoPlayReceiver"
             android:enabled="true"

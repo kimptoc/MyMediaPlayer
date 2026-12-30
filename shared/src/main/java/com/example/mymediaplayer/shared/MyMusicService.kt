@@ -316,6 +316,11 @@ class MyMusicService : MediaBrowserServiceCompat() {
         private const val FOCUS_GENRE = "vnd.android.cursor.dir/genre"
         private const val FOCUS_TITLE = "vnd.android.cursor.item/audio"
 
+        /** [listId] without what the user searched for, as the log is kept and can be shared. */
+        @VisibleForTesting
+        internal fun listIdForLog(listId: String): String =
+            if (listId.startsWith(SEARCH_QUERY_PREFIX)) SEARCH_QUERY_PREFIX + "(hidden)" else listId
+
         private val SEARCH_PREFIX_REGEX = Regex("^(?:\\s*(?:play|shuffle)\\b\\s*)+")
         private val SHUFFLE_REGEX = Regex("\\bshuffle\\b")
         // A request for Christmas music in general, not a song with Christmas in its name
@@ -408,6 +413,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
     private var isDuckedForFocusLoss: Boolean = false
     private var lastBrowseParentId: String? = null
+    private val browseLog by lazy { BrowseLog.get(this) }
+    private var lastLoggedPlaybackState: Int? = null
     private var lastSearchQuery: String? = null
     private var lastSearchResults: List<MediaFileInfo> = emptyList()
     private val searchListAssembler = UriListAssembler { Log.w("MyMusicService", "Search list: $it") }
@@ -468,6 +475,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     private val announcementTimeoutToken = AtomicReference<Any?>(null)
 
     private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        browseLog.add("audio focus changed: ${focusName(focusChange)}")
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
                 cancelAudioFocusWait()
@@ -504,7 +512,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
 
     private val callback = object : MediaSessionCompat.Callback() {
         override fun onPlay() {
-            Log.d("MyMusicService", "callback.onPlay()")
+            logRequest("play")
             resumeOnAudioFocusGain = false
             if (mediaPlayer == null && queueFinished) {
                 // On a cold start the finished queue may still be waiting for the library
@@ -544,6 +552,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
 
         override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
             Log.d("MyMusicService", "callback.onPlayFromMediaId(mediaId=$mediaId)")
+            // Without the ID, which can hold what the user searched for.
+            logRequest("play a chosen item")
             val resolvedMediaId = mediaId ?: return
             if (resolvedMediaId.startsWith(RECENT_ITEM_PREFIX)) {
                 // The "last played" item: carry on where it stopped, like Play.
@@ -564,11 +574,12 @@ class MyMusicService : MediaBrowserServiceCompat() {
         override fun onPrepare() {
             // Get the last song ready to show, without playing it (#541).
             // If the library hasn't loaded yet, onLibraryLoaded publishes it once it has.
-            Log.d("MyMusicService", "callback.onPrepare()")
+            logRequest("prepare")
             publishRestoredState()
         }
 
         override fun onPlayFromSearch(query: String?, extras: Bundle?) {
+            logRequest("play from search")
             playJob?.cancel()
             playJob = serviceScope.launch {
                 playMutex.withLock {
@@ -578,6 +589,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         }
 
         override fun onPause() {
+            logRequest("pause")
             // Drop a pending (delayed) focus request so it can't grant focus while paused:
             // either a track waiting to start, or a resume waiting on AUDIOFOCUS_GAIN.
             if (isAwaitingAudioFocus() || resumeOnAudioFocusGain) abandonAudioFocus()
@@ -588,6 +600,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         }
 
         override fun onStop() {
+            logRequest("stop")
             resumeOnAudioFocusGain = false
             unduckIfNeeded()
             handleStop()
@@ -930,6 +943,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         mark("enter")
         super.onCreate()
         mark("super.onCreate done")
+        browseLog.add("service created")
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         notificationManager = NotificationManagerCompat.from(this)
@@ -1062,6 +1076,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
 
     override fun onDestroy() {
+        browseLog.add("service destroyed")
         cancelMissingSkip()
         savePlaybackSnapshot(positionMsOverride = positionToSaveMs())
         // Gets a pending queue write onto disk before the process might be killed; returns at
@@ -1098,6 +1113,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         // Not sticky: if the process is killed there's no playback to come back to.
         if (intent?.action == ACTION_KEEP_ALIVE) return START_NOT_STICKY
         if (intent?.action == ACTION_BT_AUTOPLAY) {
+            browseLog.add("Bluetooth auto-play asked to play")
             session.controller.transportControls.play()
             return START_NOT_STICKY
         }
@@ -1155,7 +1171,6 @@ class MyMusicService : MediaBrowserServiceCompat() {
         rootHints: Bundle?
     ): MediaBrowserServiceCompat.BrowserRoot? {
         val artSizeHint = rootHints?.getInt(MediaConstants.BROWSER_ROOT_HINTS_KEY_MEDIA_ART_SIZE_PIXELS) ?: 0
-        Log.d("MyMusicService", "onGetRoot from $clientPackageName uid=$clientUid artSizeHint=$artSizeHint")
 
         if (clientPackageName == ANDROID_AUTO_PACKAGE_NAME && !isForegroundPromoted) {
             startForegroundReady()
@@ -1167,6 +1182,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             Log.w("MyMusicService", "Rejecting connection from unauthorized package $clientPackageName")
             return null
         }
+        browseLog.add("onGetRoot from $clientPackageName uid=$clientUid artSizeHint=$artSizeHint")
 
         if (rootHints?.getBoolean(MediaBrowserServiceCompat.BrowserRoot.EXTRA_RECENT) == true) {
             // Only when there's something to resume; null tells the system there isn't.
@@ -1195,7 +1211,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
 
     override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaItem>>) {
-        Log.d("MyMusicService", "onLoadChildren($parentId) isScanning=$isScanning cachedFiles=${mediaCacheService.cachedFilesCount}")
+        browseLog.add("onLoadChildren(${listIdForLog(parentId)}) isScanning=$isScanning cachedFiles=${mediaCacheService.cachedFilesCount}")
         if (parentId == RECENT_ROOT_ID) {
             // Answered at once from the saved snapshot: the system asks this at boot, often
             // before the library cache has loaded.
@@ -1968,7 +1984,10 @@ class MyMusicService : MediaBrowserServiceCompat() {
      * line to see whether a list was refreshed while it was open (#570).
      */
     private fun notifyListChanged(parentId: String, reason: String) {
-        Log.d("MyMusicService", "notifyChildrenChanged($parentId) reason=$reason lastBrowsed=$lastBrowseParentId")
+        browseLog.add(
+            "notifyChildrenChanged(${listIdForLog(parentId)}) reason=$reason " +
+                "lastBrowsed=${lastBrowseParentId?.let(::listIdForLog)}"
+        )
         notifyChildrenChanged(parentId)
     }
 
@@ -2954,7 +2973,47 @@ class MyMusicService : MediaBrowserServiceCompat() {
             .build()
 
         audioFocusRequest = request
-        return audioManager.requestAudioFocus(request)
+        return audioManager.requestAudioFocus(request).also {
+            val answer = when (it) {
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> "granted"
+                AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> "delayed"
+                else -> "refused"
+            }
+            browseLog.add("audio focus requested: $answer")
+        }
+    }
+
+    private fun focusName(focusChange: Int): String = when (focusChange) {
+        AudioManager.AUDIOFOCUS_GAIN -> "gained"
+        AudioManager.AUDIOFOCUS_LOSS -> "lost"
+        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> "lost for a moment"
+        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> "lowered for a moment"
+        else -> focusChange.toString()
+    }
+
+    /** Logs a playback request and the app that sent it, for when music doesn't resume in the car. */
+    private fun logRequest(request: String) {
+        // Only known during a request from a controller; it throws or is null otherwise.
+        val sender = runCatching { session.currentControllerInfo?.packageName }.getOrNull()
+        browseLog.add("request: $request, from ${sender ?: "unknown"}")
+    }
+
+    /** Logs [state] when it changes. Leaves out error messages, which name the song. */
+    private fun logPlaybackState(state: Int) {
+        val name = when (state) {
+            PlaybackStateCompat.STATE_PLAYING -> "playing"
+            PlaybackStateCompat.STATE_PAUSED -> "paused"
+            PlaybackStateCompat.STATE_STOPPED -> "stopped"
+            PlaybackStateCompat.STATE_ERROR -> "error"
+            PlaybackStateCompat.STATE_NONE -> "none"
+            else -> state.toString()
+        }
+        // Called from the main thread and from background work.
+        synchronized(browseLog) {
+            if (state == lastLoggedPlaybackState) return
+            lastLoggedPlaybackState = state
+            browseLog.add("playback state: $name")
+        }
     }
 
     /**
@@ -3832,6 +3891,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         positionMsOverride: Long? = null,
         updateNotification: Boolean = true,
     ) {
+        logPlaybackState(state)
         val position = positionMsOverride ?: mediaPlayer?.currentPosition?.toLong() ?: 0L
         scheduleEndOfTrackPreGeneration(state, position)
         val speed = if (state == PlaybackStateCompat.STATE_PLAYING) 1f else 0f
