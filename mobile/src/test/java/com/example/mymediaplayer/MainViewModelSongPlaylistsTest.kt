@@ -8,6 +8,12 @@ import com.example.mymediaplayer.shared.MediaFileInfo
 import com.example.mymediaplayer.shared.PlaylistInfo
 import com.example.mymediaplayer.shared.PlaylistService
 import java.lang.reflect.Field
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -24,10 +30,11 @@ class MockSongPlaylistsPlaylistService : PlaylistService() {
     var failOverwrite: Boolean = false
     var failRead: Boolean = false
     var overwriteCallCount: Int = 0
-    var readDelayMs: Long = 0
+    /** When set, reads wait until it is released. */
+    var readGate: CountDownLatch? = null
 
     override fun readPlaylist(context: Context, playlistUri: Uri): List<MediaFileInfo> {
-        if (readDelayMs > 0) Thread.sleep(readDelayMs)
+        readGate?.await()
         if (failRead) return emptyList()
         return readPlaylists[playlistUri.toString()] ?: emptyList()
     }
@@ -67,22 +74,37 @@ class MainViewModelSongPlaylistsTest {
             .commit()
     }
 
+    @After
+    fun tearDown() {
+        mockService.readGate?.countDown()
+    }
+
+    private fun seedDiscoveredPlaylists(vararg playlists: PlaylistInfo) {
+        val field = MainViewModel::class.java.getDeclaredField("_uiState")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(viewModel) as MutableStateFlow<MainUiState>
+        flow.value = flow.value.copy(
+            scan = flow.value.scan.copy(discoveredPlaylists = playlists.toList())
+        )
+    }
+
+    /** Waits for the background load that openSongPlaylistsDialog starts to write its result. */
+    private fun awaitSongPlaylistsLoaded() {
+        runBlocking {
+            withTimeout(30_000) {
+                viewModel.uiState.first { !it.playlist.songPlaylistsLoading }
+            }
+        }
+    }
+
     @Test
     fun openSongPlaylistsDialog_setsSongAndLoadingTrue() {
         val song = MediaFileInfo(uriString = "content://song1", displayName = "song1.mp3", sizeBytes = 0L, title = "Song 1")
         val playlist = PlaylistInfo(uriString = "content://test/playlist1.m3u", displayName = "playlist1.m3u")
-        // The scan happens on Dispatchers.IO; without a candidate playlist to read (and thus
-        // no I/O to wait on), that background work can race ahead of this thread and flip
-        // songPlaylistsLoading back to false before the assertion below runs. Seed a candidate
-        // and delay the mock's read so the scan is provably still in flight when we check.
-        val field = viewModel.javaClass.getDeclaredField("_uiState")
-        field.isAccessible = true
-        @Suppress("UNCHECKED_CAST")
-        val flow = field.get(viewModel) as kotlinx.coroutines.flow.MutableStateFlow<MainUiState>
-        flow.value = flow.value.copy(
-            scan = flow.value.scan.copy(discoveredPlaylists = listOf(playlist))
-        )
-        mockService.readDelayMs = 500
+        // The scan runs on Dispatchers.IO. Hold its playlist read so it is still in flight below.
+        seedDiscoveredPlaylists(playlist)
+        mockService.readGate = CountDownLatch(1)
 
         viewModel.openSongPlaylistsDialog(song)
 
@@ -213,20 +235,10 @@ class MainViewModelSongPlaylistsTest {
     fun toggleSongPlaylistRemoval_uncheckingContainingPlaylist_addsToRemoveSet() {
         val song = MediaFileInfo(uriString = "content://song1", displayName = "song1.mp3", sizeBytes = 0L, title = "Song 1")
         val playlist = PlaylistInfo(uriString = "content://test/playlist1.m3u", displayName = "playlist1.m3u")
+        seedDiscoveredPlaylists(playlist)
+        mockService.readPlaylists[playlist.uriString] = listOf(song)
         viewModel.openSongPlaylistsDialog(song)
-        // Pretend the playlist contains the song
-        val field = viewModel.javaClass.getDeclaredField("_uiState")
-        field.isAccessible = true
-        @Suppress("UNCHECKED_CAST")
-        val flow = field.get(viewModel) as kotlinx.coroutines.flow.MutableStateFlow<MainUiState>
-        val current = flow.value
-        flow.value = current.copy(
-            playlist = current.playlist.copy(
-                songPlaylistsDialogSong = song,
-                songPlaylistsContainingUris = setOf(playlist.uriString),
-                songPlaylistsLoading = false
-            )
-        )
+        awaitSongPlaylistsLoaded()
 
         viewModel.toggleSongPlaylistRemoval(playlist, false)
 
