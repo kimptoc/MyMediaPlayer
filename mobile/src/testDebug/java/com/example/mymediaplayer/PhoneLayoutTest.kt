@@ -3,6 +3,9 @@ package com.example.mymediaplayer
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -12,10 +15,15 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -154,6 +162,89 @@ class PhoneLayoutTest {
         )
     }
 
+    // #570: opening an album from search while another one was open kept the other's scroll position.
+    @Test
+    @Config(qualifiers = PORTRAIT_PHONE)
+    fun albumOpenedFromSearch_startsAtTheTop() {
+        val otherSongs = songs.map {
+            it.copy(uriString = it.uriString + "b", title = "Other ${it.title}", album = "Other Album")
+        }
+        val allSongs = songs + otherSongs
+        fun albumOpen(name: String, albumSongs: List<MediaFileInfo>) = library.copy(
+            scan = ScanState(scannedFiles = allSongs),
+            library = library.library.copy(
+                selectedTab = LibraryTab.Albums,
+                albums = listOf("Test Album", "Other Album"),
+                selectedAlbum = name,
+                filteredSongs = albumSongs
+            )
+        )
+        var state by mutableStateOf(albumOpen("Test Album", songs))
+        compose.setContent { TestMainScreen(state) }
+        scrollToLastSong()
+
+        state = state.copy(search = SearchState(searchQuery = "Other", searchResults = otherSongs))
+        compose.waitForIdle()
+        state = albumOpen("Other Album", otherSongs)
+
+        compose.onNodeWithText("Other Song number 1").assertFullyVisible()
+    }
+
+    @Test
+    @Config(qualifiers = PORTRAIT_PHONE)
+    fun newSearch_startsAtTheTop() {
+        fun searchFor(query: String, results: List<MediaFileInfo>) =
+            library.copy(
+                library = library.library.copy(selectedTab = LibraryTab.Artists),
+                search = SearchState(searchQuery = query, searchResults = results)
+            )
+        var state by mutableStateOf(searchFor("song", songs))
+        compose.setContent { TestMainScreen(state) }
+        scrollToLastSong()
+
+        state = searchFor("number", songs)
+
+        compose.onNodeWithText("Song number 1").assertFullyVisible()
+    }
+
+    @Test
+    @Config(qualifiers = PORTRAIT_PHONE)
+    fun newAlbumSearch_startsAtTheTop() {
+        val albumSongs = songs.mapIndexed { i, song -> song.copy(album = "Album ${'A' + i}") }
+        fun searchFor(query: String) = library.copy(
+            scan = ScanState(scannedFiles = albumSongs),
+            library = library.library.copy(selectedTab = LibraryTab.Albums, albums = emptyList()),
+            search = SearchState(searchQuery = query, searchResults = albumSongs)
+        )
+        var state by mutableStateOf(searchFor("song"))
+        compose.setContent { TestMainScreen(state) }
+        scrollToLast("Album A")
+
+        state = searchFor("number")
+
+        compose.onNodeWithText("Album A").assertFullyVisible()
+    }
+
+    @Test
+    @Config(qualifiers = PORTRAIT_PHONE)
+    fun songsTab_startsAtTheTopWhenTheFilterChanges() {
+        compose.setContent { TestMainScreen(library.copy(favoriteUris = songs.map { it.uriString }.toSet())) }
+        scrollToLastSong()
+
+        compose.onNodeWithText("Favorites only").performClick()
+
+        compose.onNodeWithText("Song number 1").assertFullyVisible()
+    }
+
+    private fun scrollToLastSong() = scrollToLast("Song number 1")
+
+    /** Scrolls the list that starts with [firstItem] to its end. */
+    private fun scrollToLast(firstItem: String) {
+        compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText(firstItem)))
+            .performScrollToIndex(songs.lastIndex)
+        compose.onNodeWithText(firstItem).assertDoesNotExist()
+    }
+
     /** Unlike assertIsDisplayed, fails if any part is cut off. */
     private fun SemanticsNodeInteraction.assertFullyVisible(): SemanticsNodeInteraction {
         val node = fetchSemanticsNode()
@@ -257,6 +348,7 @@ class PhoneLayoutTest {
     }
 
     private companion object {
+        const val PORTRAIT_PHONE = "w411dp-h891dp-xhdpi"
         const val LANDSCAPE_PHONE = "w832dp-h384dp-land-xhdpi"
     }
 }
