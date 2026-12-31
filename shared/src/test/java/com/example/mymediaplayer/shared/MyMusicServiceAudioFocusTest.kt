@@ -5,6 +5,7 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Looper
+import android.speech.tts.TextToSpeech
 import android.support.v4.media.session.MediaControllerCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
@@ -200,6 +201,111 @@ class MyMusicServiceAudioFocusTest {
 
         assertNotNull(shadowOf(audioManager).lastAbandonedAudioFocusRequest)
         assertNull(getField("audioFocusRequest"))
+    }
+
+    // #541: a parked video, or any other app, takes the sound while a song's outro is being spoken.
+    @Test
+    fun focusLostDuringTheOutro_staysPaused_andPlayMovesOn() {
+        val voice = playSongOneUntilItsOutro()
+
+        getFocusListener().onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertTrue(shadowOf(voice).isStopped)
+        idleFor(Duration.ofSeconds(60))
+
+        assertEquals(PlaybackStateCompat.STATE_PAUSED, playbackState())
+        assertEquals(song1.uriString, service.currentMediaIdForTesting())
+        assertNull("mustn't take the sound back", getField("audioFocusRequest"))
+
+        getCallback().onPlay()
+        idle()
+
+        assertEquals(song2.uriString, service.currentMediaIdForTesting())
+        assertEquals(PlaybackStateCompat.STATE_PLAYING, playbackState())
+    }
+
+    @Test
+    fun focusLostForAMomentDuringTheOutro_movesOnOnceItsBack() {
+        playSongOneUntilItsOutro()
+
+        getFocusListener().onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        idleFor(Duration.ofSeconds(60))
+        assertEquals(PlaybackStateCompat.STATE_PAUSED, playbackState())
+        assertEquals(song1.uriString, service.currentMediaIdForTesting())
+
+        getFocusListener().onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        idle()
+
+        assertEquals(song2.uriString, service.currentMediaIdForTesting())
+        assertEquals(PlaybackStateCompat.STATE_PLAYING, playbackState())
+    }
+
+    @Test
+    fun skippingWhilePausedInTheOutro_playsTheNextSongOnce() {
+        playSongOneUntilItsOutro()
+        getCallback().onPause()
+
+        getCallback().onSkipToNext()
+        idle()
+        assertEquals(song2.uriString, service.currentMediaIdForTesting())
+
+        getCallback().onPause()
+        getCallback().onPlay()
+        idle()
+        assertEquals("resumes, rather than moving on again", song2.uriString, service.currentMediaIdForTesting())
+        assertEquals(PlaybackStateCompat.STATE_PLAYING, playbackState())
+    }
+
+    @Test
+    fun focusLostDuringTheIntro_stopsTheVoice_andPlayStartsTheSong() {
+        val voice = speakWithoutFinishing()
+        setField("trackVoiceIntroEnabled", true)
+        setFocusResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        getCallback().onPlay()
+        idle()
+        waitToSpeak(voice)
+        assertFalse((getField("mediaPlayer") as MediaPlayer).isPlaying)
+
+        getFocusListener().onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertTrue(shadowOf(voice).isStopped)
+        idleFor(Duration.ofSeconds(60))
+
+        assertFalse((getField("mediaPlayer") as MediaPlayer).isPlaying)
+        assertEquals(PlaybackStateCompat.STATE_PAUSED, playbackState())
+
+        getCallback().onPlay()
+        idle()
+        assertTrue((getField("mediaPlayer") as MediaPlayer).isPlaying)
+    }
+
+    private fun playSongOneUntilItsOutro(): TextToSpeech {
+        val voice = speakWithoutFinishing()
+        setField("trackVoiceOutroEnabled", true)
+        setField("currentQueueIndex", 0)
+        setFocusResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        getCallback().onPlay()
+        idle()
+        idleFor(Duration.ofMillis(1100))
+        waitToSpeak(voice)
+        assertEquals(song1.uriString, service.currentMediaIdForTesting())
+        return voice
+    }
+
+    /** The announcement is looked up in the background first. */
+    private fun waitToSpeak(voice: TextToSpeech) {
+        val deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos()
+        while (shadowOf(voice).lastSpokenText == null && System.nanoTime() < deadline) {
+            Thread.sleep(10)
+            idle()
+        }
+        assertNotNull(shadowOf(voice).lastSpokenText)
+    }
+
+    /** A voice that nobody hears back from, so an announcement lasts until something stops it. */
+    private fun speakWithoutFinishing(): TextToSpeech {
+        val voice = TextToSpeech(service) {}
+        setField("textToSpeech", voice)
+        setField("ttsReady", true)
+        return voice
     }
 
     private fun setFocusResponse(response: Int) {

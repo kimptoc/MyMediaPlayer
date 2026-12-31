@@ -416,6 +416,10 @@ class MyMusicService : MediaBrowserServiceCompat() {
     // intro is playing. A pause in that time holds the start rather than being lost.
     private var startPending = false
     private var pausedBeforeStart = false
+    // A song has ended and its outro is playing. A pause in that time stops the outro, and Play then
+    // moves on to the next song (#541).
+    private var outroPending = false
+    private var pausedInOutro = false
     // Track that couldn't start because audio focus was refused or delayed (#518).
     private var trackAwaitingAudioFocus: MediaFileInfo? = null
     private var audioFocusRetryCount: Int = 0
@@ -506,7 +510,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 abandonAudioFocus()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                resumeOnAudioFocusGain = mediaPlayer?.isPlaying == true || (startPending && !pausedBeforeStart)
+                resumeOnAudioFocusGain = mediaPlayer?.isPlaying == true ||
+                    (startPending && !pausedBeforeStart) || outroPending
                 unduckIfNeeded()
                 handlePause()
             }
@@ -680,6 +685,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
             val duration = runCatching { player.duration.toLong() }.getOrDefault(0L)
             val clamped = if (duration > 0L) pos.coerceIn(0L, duration) else pos.coerceAtLeast(0L)
             runCatching { player.seekTo(clamped.toInt()) }
+            // Going back into a song that had ended: Play carries on from there.
+            pausedInOutro = false
             val state = lastPlaybackState()?.state ?: if (player.isPlaying) {
                 PlaybackStateCompat.STATE_PLAYING
             } else {
@@ -2533,7 +2540,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 releaseWakeLockBetweenSongs()
             }
         }
-        if (!trackVoiceIntroEnabled) {
+        if (!trackVoiceIntroEnabled || pausedBeforeStart) {
             onComplete()
             return
         }
@@ -2566,9 +2573,13 @@ class MyMusicService : MediaBrowserServiceCompat() {
     private fun maybeSpeakTrackFinishedThenAdvance(fileInfo: MediaFileInfo) {
         val onComplete: () -> Unit = {
             mainHandler.post {
+                // Paused, or another song was started, since the outro ended.
+                if (!outroPending) return@post
+                outroPending = false
                 onTrackCompleted()
             }
         }
+        outroPending = true
         if (!trackVoiceOutroEnabled) {
             Log.d("MyMusicService", "Track outro disabled, skipping")
             onComplete()
@@ -3833,6 +3844,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
         }
         mediaPlayer = null
         unrecordedPlay = null
+        outroPending = false
+        pausedInOutro = false
     }
 
     private fun handlePause() {
@@ -3851,6 +3864,14 @@ class MyMusicService : MediaBrowserServiceCompat() {
         } else if (mediaPlayer != null && startPending && !pausedBeforeStart) {
             // Paused before the song started: hold it, rather than starting it once it's ready.
             pausedBeforeStart = true
+            skipPendingAnnouncement()
+            updatePlaybackState(PlaybackStateCompat.STATE_PAUSED)
+            savePlaybackSnapshot()
+        } else if (outroPending) {
+            outroPending = false
+            pausedInOutro = true
+            clearPendingIntro()
+            releaseWakeLockBetweenSongs()
             updatePlaybackState(PlaybackStateCompat.STATE_PAUSED)
             savePlaybackSnapshot()
         }
@@ -3861,6 +3882,11 @@ class MyMusicService : MediaBrowserServiceCompat() {
         val player = mediaPlayer ?: return
         if (startPending) {
             pausedBeforeStart = false
+            return
+        }
+        if (pausedInOutro) {
+            pausedInOutro = false
+            onTrackCompleted()
             return
         }
         if (!player.isPlaying) {
