@@ -214,7 +214,7 @@ private fun LibrarySection(
         Text(
             text = "Fills the Energy, Calm, Happy and Mellow playlists. Sends each song's title, artist, album and genre " +
                 "to Google once, using the Gemini key in AI Announcement Settings. When off, no " +
-                "more songs are sent, and songs without a rating go by genre.",
+                "more songs are sent, and songs without a rating go by genre in Energy and Calm.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
