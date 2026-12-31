@@ -2151,7 +2151,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             }
 
         for ((parentId, results) in pending) {
-            sendList(parentId, buildMediaItems(parentId)) { items ->
+            sendList(parentId, buildMarkedItems(parentId)) { items ->
                 results.forEach { it.sendResult(items.toMutableList()) }
             }
         }
