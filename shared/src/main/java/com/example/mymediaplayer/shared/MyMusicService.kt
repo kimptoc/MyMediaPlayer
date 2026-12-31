@@ -124,6 +124,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         private const val KEY_RESUME_REPEAT_MODE = "resume_repeat_mode"
         private const val KEY_RESUME_QUEUE_SHUFFLED = "resume_queue_shuffled"
         private const val KEY_RESUME_QUEUE_FINISHED = "resume_queue_finished"
+        private const val KEY_RESUME_PAUSED_IN_OUTRO = "resume_paused_in_outro"
         private const val KEY_TRACK_VOICE_INTRO_ENABLED = "track_voice_intro_enabled"
         /** How long before a track ends its outro and the next intro are generated. */
         @VisibleForTesting
@@ -540,6 +541,16 @@ class MyMusicService : MediaBrowserServiceCompat() {
         override fun onPlay() {
             logRequest("play")
             resumeOnAudioFocusGain = false
+            if (mediaPlayer == null && pausedInOutro) {
+                // The service was restarted since: still move on, rather than replay the song's end.
+                resolvePendingQueueIfNeeded()
+                if (playlistQueue.isNotEmpty()) {
+                    pausedInOutro = false
+                    pendingResumePositionMs = null
+                    onTrackCompleted()
+                    return
+                }
+            }
             if (mediaPlayer == null && queueFinished) {
                 // On a cold start the finished queue may still be waiting for the library
                 // cache. Resolve it now so Play restarts it rather than replaying the last
@@ -685,8 +696,14 @@ class MyMusicService : MediaBrowserServiceCompat() {
             val duration = runCatching { player.duration.toLong() }.getOrDefault(0L)
             val clamped = if (duration > 0L) pos.coerceIn(0L, duration) else pos.coerceAtLeast(0L)
             runCatching { player.seekTo(clamped.toInt()) }
-            // Going back into a song that had ended: Play carries on from there.
+            // Going back into a song that had ended: carry on from there, now or on Play.
             pausedInOutro = false
+            if (outroPending) {
+                outroPending = false
+                clearPendingIntro()
+                runCatching { player.start() }
+                releaseWakeLockBetweenSongs()
+            }
             val state = lastPlaybackState()?.state ?: if (player.isPlaying) {
                 PlaybackStateCompat.STATE_PLAYING
             } else {
@@ -4624,6 +4641,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         session.setRepeatMode(repeatMode)
         queueIsShuffled = prefs.getBoolean(KEY_RESUME_QUEUE_SHUFFLED, false)
         queueFinished = prefs.getBoolean(KEY_RESUME_QUEUE_FINISHED, false)
+        pausedInOutro = prefs.getBoolean(KEY_RESUME_PAUSED_IN_OUTRO, false)
 
         val savedQueueUris = queueStore.read()
         queueRestoredFromLegacyPrefs = savedQueueUris == null && prefs.contains(KEY_RESUME_QUEUE_URIS)
@@ -4746,6 +4764,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             .putInt(KEY_RESUME_REPEAT_MODE, repeatMode)
             .putBoolean(KEY_RESUME_QUEUE_SHUFFLED, queueIsShuffled)
             .putBoolean(KEY_RESUME_QUEUE_FINISHED, queueFinished)
+            .putBoolean(KEY_RESUME_PAUSED_IN_OUTRO, pausedInOutro)
         // While a queue restore is still pending (#382), playlistQueue is
         // deliberately empty — writing it now would permanently overwrite the
         // real saved queue still sitting in prefs before it's ever resolved

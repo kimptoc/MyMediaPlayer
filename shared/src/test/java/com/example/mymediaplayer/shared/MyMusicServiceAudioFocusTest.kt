@@ -256,6 +256,51 @@ class MyMusicServiceAudioFocusTest {
     }
 
     @Test
+    fun pausedInTheOutro_playStillMovesOnAfterTheServiceRestarts() {
+        playSongOneUntilItsOutro()
+        getCallback().onPause()
+        service.flushQueueWritesForTesting()
+
+        service = Robolectric.buildService(MyMusicService::class.java).create().get()
+        setFocusResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        getCallback().onPlay()
+        idle()
+
+        assertEquals(song2.uriString, service.currentMediaIdForTesting())
+        val player = getField("mediaPlayer") as MediaPlayer
+        assertTrue(player.isPlaying)
+        assertTrue("starts from the beginning, not where song one ended", player.currentPosition < 500)
+    }
+
+    @Test
+    fun goingBackDuringTheOutro_carriesOnFromThere() {
+        val voice = playSongOneUntilItsOutro()
+
+        getCallback().onSeekTo(200)
+        idle()
+
+        assertTrue(shadowOf(voice).isStopped)
+        assertEquals(song1.uriString, service.currentMediaIdForTesting())
+        assertTrue((getField("mediaPlayer") as MediaPlayer).isPlaying)
+        assertEquals(PlaybackStateCompat.STATE_PLAYING, playbackState())
+    }
+
+    @Test
+    fun goingBackWhilePausedInTheOutro_playsFromThere() {
+        playSongOneUntilItsOutro()
+        getCallback().onPause()
+
+        getCallback().onSeekTo(200)
+        getCallback().onPlay()
+        idle()
+
+        assertEquals(song1.uriString, service.currentMediaIdForTesting())
+        val player = getField("mediaPlayer") as MediaPlayer
+        assertTrue(player.isPlaying)
+        assertTrue("${player.currentPosition}", player.currentPosition in 200..500)
+    }
+
+    @Test
     fun focusLostDuringTheIntro_stopsTheVoice_andPlayStartsTheSong() {
         val voice = speakWithoutFinishing()
         setField("trackVoiceIntroEnabled", true)
