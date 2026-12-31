@@ -88,6 +88,19 @@ class SongMarksTest {
     }
 
     @Test
+    fun carLists_showWhichSongsAreMarked_exceptInTheListOfThatMark() {
+        val service = serviceShowing(song)
+        SongMark.entries.forEach { SongMarks.toggle(context, it, song.uriString) }
+
+        fun shownIn(list: String) = service.buildMarkedItems(MyMusicService.SMART_PLAYLIST_PREFIX + list)
+            .single { it.mediaId == song.uriString }.description.subtitle.toString()
+
+        assertEquals("$FAVORITE_SYMBOL $FLAG_SYMBOL", shownIn(MyMusicService.SMART_PLAYLIST_RECENTLY_ADDED))
+        assertEquals(FLAG_SYMBOL, shownIn(MyMusicService.SMART_PLAYLIST_FAVORITES))
+        assertEquals(FAVORITE_SYMBOL, shownIn(MyMusicService.SMART_PLAYLIST_FLAGGED))
+    }
+
+    @Test
     fun marksInTheOldServiceSettings_joinThePhones_once() {
         val old = context.getSharedPreferences("old_service_settings", Context.MODE_PRIVATE)
         old.edit().putStringSet("flagged_uris", setOf("car", "both")).putString("other", "kept").commit()

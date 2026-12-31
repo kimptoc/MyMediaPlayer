@@ -214,6 +214,25 @@ class MediaItemBuildersTest {
     }
 
 
+    @Test
+    fun withMarkSymbols_marksOnlyFavoritesAndFlaggedSongs() {
+        val songs = (1..4).map {
+            MediaFileInfo("uri$it", "$it.mp3", 1L, title = "Song $it", artist = "Someone".takeIf { _ -> it != 4 })
+        }
+        val items = buildSongListItems(songs, "list", Uri.parse("content://icon"))
+
+        val shown = withMarkSymbols(items, favorites = setOf("uri1", "uri2", "uri4"), flagged = setOf("uri2"))
+
+        assertEquals(
+            listOf(null, null, "$FAVORITE_SYMBOL Someone", "$FAVORITE_SYMBOL $FLAG_SYMBOL Someone", "Someone", FAVORITE_SYMBOL),
+            shown.map { it.description.subtitle?.toString() }
+        )
+        assertEquals(items.map { it.mediaId }, shown.map { it.mediaId })
+        assertEquals(items.map { it.description.title }, shown.map { it.description.title })
+        assertEquals(items.map { it.description.iconUri }, shown.map { it.description.iconUri })
+        assertEquals(items.map { it.flags }, shown.map { it.flags })
+    }
+
     // #587: Android fails to send a list that is too big, so only the start of it is sent.
     @Test
     fun fitToSend_keepsTheStartOfAListThatIsTooBig() {
