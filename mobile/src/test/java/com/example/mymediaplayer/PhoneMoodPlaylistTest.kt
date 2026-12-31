@@ -25,6 +25,7 @@ class PhoneMoodPlaylistTest {
     fun moodPlaylists_useScoresThenGenreAndLeaveOutWorship() {
         val rated = song("Rated", "Rock")
         val ambient = song("Drift", "Ambient")
+        val happy = song("Sunny", "Pop")
         val hymn = song("Abide With Me", "Hymns")
         val app = ApplicationProvider.getApplicationContext<Application>()
         clearPrefs(app)
@@ -32,9 +33,9 @@ class PhoneMoodPlaylistTest {
         seedUiState(
             viewModel,
             MainUiState(
-                scan = ScanState(scannedFiles = listOf(rated, ambient, hymn), lastScanLimit = 10),
+                scan = ScanState(scannedFiles = listOf(rated, ambient, happy, hymn), lastScanLimit = 10),
                 isPreferencesLoading = false,
-                moodScores = mapOf(moodKeyOf(rated) to MoodScore(90, 60), moodKeyOf(hymn) to MoodScore(10, 60))
+                moodScores = mapOf(moodKeyOf(rated) to MoodScore(90, 60), moodKeyOf(happy) to MoodScore(60, 90), moodKeyOf(hymn) to MoodScore(10, 60))
             )
         )
 
@@ -43,5 +44,8 @@ class PhoneMoodPlaylistTest {
 
         viewModel.selectPlaylist(PlaylistInfo(MainViewModel.smartUriOf(Mood.CALM), "Calm.m3u"))
         assertEquals(listOf(ambient), viewModel.uiState.value.playlist.playlistSongs)
+
+        viewModel.selectPlaylist(PlaylistInfo(MainViewModel.smartUriOf(Mood.HAPPY), "Happy.m3u"))
+        assertEquals(listOf(happy), viewModel.uiState.value.playlist.playlistSongs)
     }
 }

@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="128dp"
+    android:height="128dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <!-- Dark cyan background, darker towards the bottom -->
+    <path android:pathData="M12,0h104a12,12 0 0 1 12,12v104a12,12 0 0 1 -12,12h-104a12,12 0 0 1 -12,-12v-104a12,12 0 0 1 12,-12z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="0"
+                android:endY="128"
+                android:startColor="#00838F"
+                android:endColor="#00484F" />
+        </aapt:attr>
+    </path>
+    <!-- Cloud -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M40,78a20,20 0 0 1 -2,-39.9a28,28 0 0 1 53,4.4a18,18 0 0 1 -1,35.5z" />
+    <!-- Rain -->
+    <path
+        android:pathData="M46,90l-6,16M66,90l-6,16M86,90l-6,16"
+        android:strokeWidth="7"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+</vector>

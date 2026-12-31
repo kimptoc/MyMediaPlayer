@@ -348,7 +348,9 @@ class MyMusicService : MediaBrowserServiceCompat() {
         // A bare "calm" or "energy" stays a song search, as there are songs called that.
         private val MOOD_WORDS = mapOf(
             Mood.ENERGY to "(?:energy|energetic|high[ -]energy|upbeat|lively)",
-            Mood.CALM to "(?:calm|calming|relaxing|chilled|chill[ -]?out|chill|mellow)"
+            Mood.CALM to "(?:calm|calming|relaxing|chilled|chill[ -]?out|chill)",
+            Mood.HAPPY to "(?:happy|happier|cheerful|cheery|joyful|feel[ -]?good|uplifting)",
+            Mood.MELLOW to "(?:mellow|sad|wistful|melancholy|melancholic)"
         )
         private val MOOD_QUERY_REGEXES = MOOD_WORDS.mapValues { (_, words) ->
             Regex(

@@ -126,7 +126,7 @@ data class MainUiState(
     val lastPlayedAt: Map<String, Long> = emptyMap(),
     // Which kinds of song are left out of the main lists today: Christmas (#546), worship (#548).
     val hiding: LibraryHiding = LibraryHiding.NONE,
-    // How songs feel, for the Energy and Calm playlists (#578).
+    // How songs feel, for the mood playlists (#578).
     val moodScores: Map<String, MoodScore> = emptyMap()
 )
 
