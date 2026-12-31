@@ -1298,7 +1298,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
             serviceScope.launch {
                 try {
                     if (needsMetadataIndexes(parentId)) ensureMetadataIndexes()
-                    sendOpenedList(parentId, buildMediaItems(parentId), isAndroidAuto, result::sendResult)
+                    sendOpenedList(parentId, buildMarkedItems(parentId), isAndroidAuto, result::sendResult)
                 } catch (e: Exception) {
                     Log.e("MyMusicService", "Failed to build media items for $parentId", e)
                     result.sendResult(mutableListOf())
@@ -1307,7 +1307,22 @@ class MyMusicService : MediaBrowserServiceCompat() {
             return
         }
 
-        sendOpenedList(parentId, buildMediaItems(parentId), isAndroidAuto, result::sendResult)
+        sendOpenedList(parentId, buildMarkedItems(parentId), isAndroidAuto, result::sendResult)
+    }
+
+    /** A list, showing which of its songs are favorites or flagged. */
+    @VisibleForTesting
+    internal fun buildMarkedItems(parentId: String): List<MediaItem> = addMarkSymbols(buildMediaItems(parentId), parentId)
+
+    private fun addMarkSymbols(items: List<MediaItem>, listId: String): List<MediaItem> {
+        // Every song in Favorites is a favorite, so a heart on each says nothing; the same for Flagged.
+        fun marked(mark: SongMark, ownList: String) =
+            if (listId == SMART_PLAYLIST_PREFIX + ownList) emptySet() else SongMarks.read(this, mark)
+        return withMarkSymbols(
+            items,
+            favorites = marked(SongMark.FAVORITE, SMART_PLAYLIST_FAVORITES),
+            flagged = marked(SongMark.FLAG, SMART_PLAYLIST_FLAGGED)
+        )
     }
 
     /** Sends a list, in two steps if Android Auto would otherwise open it part-way down (#570). */
@@ -1350,7 +1365,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
     }
 
     override fun onSearch(query: String, extras: Bundle?, result: Result<MutableList<MediaItem>>) {
-        sendList(SEARCH_ID, searchForItems(query), result::sendResult)
+        sendList(SEARCH_ID, addMarkSymbols(searchForItems(query), SEARCH_ID), result::sendResult)
     }
 
     /** Runs a search from Android Auto's search box. Apart from [onSearch] because a test can't make its Result. */

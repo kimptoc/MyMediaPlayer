@@ -51,6 +51,36 @@ internal fun buildSongItems(
     }
 }
 
+/** Symbols for marked songs. U+FE0E asks for plain text rather than a coloured emoji. */
+internal const val FAVORITE_SYMBOL = "\u2665\uFE0E"
+internal const val FLAG_SYMBOL = "\u2691\uFE0E"
+
+/**
+ * Puts a heart or a flag before the artist of the songs in [items] that are marked. Android Auto 18.3
+ * can't show icons for this: it doesn't know KEY_TINTABLE_INDICATOR_ICON_URI_LIST (#541).
+ */
+internal fun withMarkSymbols(items: List<MediaItem>, favorites: Set<String>, flagged: Set<String>): List<MediaItem> {
+    if (favorites.isEmpty() && flagged.isEmpty()) return items
+    return items.map { item ->
+        val symbols = listOfNotNull(
+            FAVORITE_SYMBOL.takeIf { item.mediaId in favorites },
+            FLAG_SYMBOL.takeIf { item.mediaId in flagged }
+        )
+        if (symbols.isEmpty()) return@map item
+        val song = item.description
+        MediaItem(
+            MediaDescriptionCompat.Builder()
+                .setMediaId(song.mediaId)
+                .setTitle(song.title)
+                .setSubtitle((symbols + listOfNotNull(song.subtitle)).joinToString(" "))
+                .setIconUri(song.iconUri)
+                .setExtras(song.extras)
+                .build(),
+            item.flags
+        )
+    }
+}
+
 internal fun buildCategoryListItems(
     categories: List<String>,
     prefix: String,
