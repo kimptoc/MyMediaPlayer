@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import com.example.mymediaplayer.shared.BrowseLog
@@ -131,6 +132,26 @@ class BluetoothAutoPlayReceiverTest {
         receiver.onReceive(context, createConnectedIntent())
 
         assertEquals("triggered", prefs.getString("bt_last_reason", null))
+    }
+
+    @Test
+    fun `music that is already playing is left alone`() {
+        shadowOf(context.getSystemService(AudioManager::class.java)).setIsMusicActive(true)
+
+        receiver.onReceive(context, createConnectedIntent())
+
+        assertEquals("music_already_playing", prefs.getString("bt_last_reason", null))
+        assertEquals(null, shadowOf(context).nextStartedService)
+    }
+
+    @Test
+    fun `an app that took over is left alone, even while it is paused`() {
+        MyMusicService.getPrefs(context).edit().putBoolean(MyMusicService.KEY_OTHER_APP_TOOK_OVER, true).apply()
+
+        receiver.onReceive(context, createConnectedIntent())
+
+        assertEquals("another_app_took_over", prefs.getString("bt_last_reason", null))
+        assertEquals(null, shadowOf(context).nextStartedService)
     }
 
     @Test

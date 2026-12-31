@@ -99,6 +99,38 @@ class MyMusicServiceAudioFocusTest {
     }
 
     @Test
+    fun losingTheAudioToAnotherApp_isRememberedUntilThisOnePlaysAgain() {
+        setFocusResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        getCallback().onPlay()
+        idle()
+        getFocusListener().onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        idleFor(Duration.ofSeconds(5))
+        assertFalse(otherAppTookOver())
+
+        // A radio stream takes a while to start.
+        shadowOf(audioManager).setIsMusicActive(true)
+        idleFor(Duration.ofSeconds(2))
+        assertTrue(otherAppTookOver())
+
+        getCallback().onPlay()
+        idle()
+        assertFalse(otherAppTookOver())
+    }
+
+    @Test
+    fun losingTheAudioAsTheCarDisconnects_isNotATakeover() {
+        setFocusResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        getCallback().onPlay()
+        idle()
+        getFocusListener().onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        idleFor(Duration.ofMinutes(1))
+        shadowOf(audioManager).setIsMusicActive(true)
+        idleFor(Duration.ofMinutes(1))
+
+        assertFalse(otherAppTookOver())
+    }
+
+    @Test
     fun refusedFocus_leavesTrackPausedAndRetries() {
         setFocusResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
 
@@ -352,6 +384,9 @@ class MyMusicServiceAudioFocusTest {
         setField("ttsReady", true)
         return voice
     }
+
+    private fun otherAppTookOver(): Boolean =
+        MyMusicService.getPrefs(service).getBoolean(MyMusicService.KEY_OTHER_APP_TOOK_OVER, false)
 
     private fun setFocusResponse(response: Int) {
         shadowOf(audioManager).setNextFocusRequestResponse(response)

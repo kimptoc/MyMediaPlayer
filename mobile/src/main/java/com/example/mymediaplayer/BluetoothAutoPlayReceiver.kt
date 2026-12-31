@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.annotation.SuppressLint
+import android.media.AudioManager
 import android.os.Build
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
@@ -73,9 +74,21 @@ class BluetoothAutoPlayReceiver : BroadcastReceiver() {
         }
 
         // Saved by the service, whose settings are kept apart from the phone app's.
-        val hasResumeTrack = !MyMusicService.getPrefs(context).getString(KEY_RESUME_MEDIA_URI, null).isNullOrBlank()
+        val servicePrefs = MyMusicService.getPrefs(context)
+        val hasResumeTrack = !servicePrefs.getString(KEY_RESUME_MEDIA_URI, null).isNullOrBlank()
         if (!hasResumeTrack) {
             record(context, prefs, "no_resume_track", address, name)
+            return
+        }
+
+        // A device can connect again mid-drive, so leave alone whatever is being listened to: music
+        // playing now, or an app that took over from this one, even if it's paused at the moment.
+        if (context.getSystemService(AudioManager::class.java)?.isMusicActive == true) {
+            record(context, prefs, "music_already_playing", address, name)
+            return
+        }
+        if (servicePrefs.getBoolean(MyMusicService.KEY_OTHER_APP_TOOK_OVER, false)) {
+            record(context, prefs, "another_app_took_over", address, name)
             return
         }
 

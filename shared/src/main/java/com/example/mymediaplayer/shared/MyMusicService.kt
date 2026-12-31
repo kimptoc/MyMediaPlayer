@@ -200,6 +200,8 @@ class MyMusicService : MediaBrowserServiceCompat() {
         private const val ACTION_SET_WORSHIP_VISIBILITY = "SET_WORSHIP_VISIBILITY"
         private const val EXTRA_WORSHIP_VISIBILITY = "worship_visibility"
         const val ACTION_BT_AUTOPLAY = "BT_AUTOPLAY"
+        /** Set while another app is the one last listened to, so Bluetooth auto-play holds back. */
+        const val KEY_OTHER_APP_TOOK_OVER = "other_app_took_over"
 
         private var prefsInstance: android.content.SharedPreferences? = null
 
@@ -294,6 +296,10 @@ class MyMusicService : MediaBrowserServiceCompat() {
         // the track is left paused for the user to resume.
         private const val MAX_AUDIO_FOCUS_RETRIES = 10
         private const val AUDIO_FOCUS_RETRY_DELAY_MS = 3_000L
+        // How long to look for another app's music after losing the audio, as a stream can take
+        // a while to start.
+        private const val MAX_TAKEOVER_CHECKS = 15
+        private const val TAKEOVER_CHECK_DELAY_MS = 1_000L
         // Upper bound on an intro/outro (cloud audio wait + speech) so a TTS engine that
         // never reports completion can't stall playback.
         private const val ANNOUNCEMENT_TIMEOUT_MS = 20_000L
@@ -435,6 +441,19 @@ class MyMusicService : MediaBrowserServiceCompat() {
     private val audioFocusRetryRunnable = Runnable {
         trackAwaitingAudioFocus?.let { startTrack(it) }
     }
+    private var takeoverChecksLeft: Int = 0
+    // The audio is also lost when the car disconnects, so only music from elsewhere shows that
+    // another app took over.
+    private val takeoverCheckRunnable = object : Runnable {
+        override fun run() {
+            if (audioManager.isMusicActive) {
+                browseLog.add("another app took over the music")
+                getPrefs(this@MyMusicService).edit().putBoolean(KEY_OTHER_APP_TOOK_OVER, true).apply()
+            } else if (--takeoverChecksLeft > 0) {
+                mainHandler.postDelayed(this, TAKEOVER_CHECK_DELAY_MS)
+            }
+        }
+    }
     private var isDuckedForFocusLoss: Boolean = false
     private var lastBrowseParentId: String? = null
     private val browseLog by lazy { BrowseLog.get(this) }
@@ -509,6 +528,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 unduckIfNeeded()
                 handlePause()
                 abandonAudioFocus()
+                watchForTakeover()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                 resumeOnAudioFocusGain = mediaPlayer?.isPlaying == true ||
@@ -1153,6 +1173,7 @@ class MyMusicService : MediaBrowserServiceCompat() {
         session.isActive = false
         session.release()
         mainHandler.removeCallbacks(endOfTrackPreGeneration)
+        mainHandler.removeCallbacks(takeoverCheckRunnable)
         announcementPreGenerator?.cancelAll()
         announcementPreGenerator = null
         clearPendingIntro()
@@ -3058,6 +3079,22 @@ class MyMusicService : MediaBrowserServiceCompat() {
                 else -> "refused"
             }
             browseLog.add("audio focus requested: $answer")
+            if (it != AudioManager.AUDIOFOCUS_REQUEST_FAILED) forgetTakeover()
+        }
+    }
+
+    private fun watchForTakeover() {
+        mainHandler.removeCallbacks(takeoverCheckRunnable)
+        takeoverChecksLeft = MAX_TAKEOVER_CHECKS
+        mainHandler.postDelayed(takeoverCheckRunnable, TAKEOVER_CHECK_DELAY_MS)
+    }
+
+    /** This app is the one being listened to again. */
+    private fun forgetTakeover() {
+        mainHandler.removeCallbacks(takeoverCheckRunnable)
+        val prefs = getPrefs(this)
+        if (prefs.getBoolean(KEY_OTHER_APP_TOOK_OVER, false)) {
+            prefs.edit().remove(KEY_OTHER_APP_TOOK_OVER).apply()
         }
     }
 
