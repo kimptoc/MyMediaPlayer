@@ -49,10 +49,12 @@
                 android:resource="@xml/shared_files" />
         </provider>
 
+        <!-- Exported because Bluetooth runs as its own user rather than as the system, so Android
+             wouldn't deliver its broadcasts otherwise (#581). Only the system may send this one. -->
         <receiver
             android:name=".BluetoothAutoPlayReceiver"
             android:enabled="true"
-            android:exported="false">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
             </intent-filter>
