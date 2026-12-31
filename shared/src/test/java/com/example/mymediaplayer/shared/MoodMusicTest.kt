@@ -7,7 +7,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// #578: which songs the Energy and Calm playlists hold.
+// #578: which songs the mood playlists hold.
 class MoodMusicTest {
 
     private fun song(
@@ -73,6 +73,30 @@ class MoodMusicTest {
         assertEquals(listOf(rock), moodSongs(candidates, scores, Mood.ENERGY))
         assertEquals(listOf(dance), moodSongs(candidates, scores, Mood.CALM))
         assertEquals(1, moodSongCount(candidates, scores, Mood.CALM))
+    }
+
+    @Test
+    fun happyAndMellowGoByPositivity() {
+        val songs = (1..5).map { song("Song $it") }
+        val scores = songs.map(::moodKeyOf).zip(
+            listOf(
+                MoodScore(energy = 20, positivity = 75), MoodScore(energy = 60, positivity = 45),
+                MoodScore(energy = 61, positivity = 45), MoodScore(energy = 50, positivity = 46),
+                MoodScore(energy = 50, positivity = 74)
+            )
+        ).toMap()
+        val candidates = moodCandidatesOf(songs)
+        assertEquals(listOf(songs[0]), moodSongs(candidates, scores, Mood.HAPPY))
+        assertEquals(listOf(songs[1]), moodSongs(candidates, scores, Mood.MELLOW))
+        // A song can have more than one mood.
+        assertEquals(listOf(songs[0]), moodSongs(candidates, scores, Mood.CALM))
+    }
+
+    @Test
+    fun happyAndMellowHoldOnlyRatedSongs() {
+        val candidates = moodCandidatesOf(listOf("Dance", "Ambient", "Blues", "Pop").map { song(it, genre = it) })
+        assertEquals(0, moodSongCount(candidates, emptyMap(), Mood.HAPPY))
+        assertEquals(0, moodSongCount(candidates, emptyMap(), Mood.MELLOW))
     }
 
     @Test

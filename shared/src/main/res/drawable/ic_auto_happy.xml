@@ -1,0 +1,25 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="128dp"
+    android:height="128dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <!-- Gold background, darker towards the bottom -->
+    <path android:pathData="M12,0h104a12,12 0 0 1 12,12v104a12,12 0 0 1 -12,12h-104a12,12 0 0 1 -12,-12v-104a12,12 0 0 1 12,-12z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="0"
+                android:endY="128"
+                android:startColor="#C77700"
+                android:endColor="#7A4900" />
+        </aapt:attr>
+    </path>
+    <!-- Smiling face: the eyes and mouth are cut out of the circle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M64,20a44,44 0 1 0 0.01,0zM48,44a7,7 0 1 0 0.01,0zM80,44a7,7 0 1 0 0.01,0zM38,70h52a26,26 0 0 1 -52,0z" />
+</vector>

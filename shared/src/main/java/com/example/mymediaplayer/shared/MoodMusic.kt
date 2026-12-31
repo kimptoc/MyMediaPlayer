@@ -6,7 +6,9 @@ import java.util.Locale
 /** The playlists filled by how a song feels (#578). */
 enum class Mood(val smartId: String, val title: String) {
     ENERGY("mood_energy", "Energy"),
-    CALM("mood_calm", "Calm");
+    CALM("mood_calm", "Calm"),
+    HAPPY("mood_happy", "Happy"),
+    MELLOW("mood_mellow", "Mellow");
 
     companion object {
         fun fromSmartId(smartId: String): Mood? = entries.firstOrNull { it.smartId == smartId }
@@ -29,6 +31,10 @@ private const val MAX_SONG_MS = 360_000L
 // The cut-offs tried on real songs in #578.
 private const val ENERGY_MIN = 75
 private const val CALM_MAX = 45
+private const val HAPPY_MIN = 75
+// Sad or wistful. Dark but intense songs, such as most metal, aren't mellow.
+private const val MELLOW_MAX = 45
+private const val MELLOW_ENERGY_MAX = 60
 
 /** A song the mood playlists can hold, with what's needed to place it. */
 data class MoodCandidate(val key: String, val file: MediaFileInfo, val genreMood: Mood?)
@@ -70,7 +76,10 @@ private val CALM_GENRE_REGEX = wordsRegex(
     "acoustic", "singer[ -/]songwriter", "lullab(?:y|ies)", "meditation", "relaxation", "bossa nova", "soft rock"
 )
 
-/** The mood a genre suggests, for songs with no score. Calm first, so "Ambient House" is calm. */
+/**
+ * The mood a genre suggests, for songs with no score. Calm first, so "Ambient House" is calm.
+ * Never happy or mellow: a genre says too little about those, so they hold only rated songs.
+ */
 internal fun moodFromGenre(genre: String?): Mood? = when {
     genre.isNullOrBlank() -> null
     CALM_GENRE_REGEX.containsMatchIn(genre) -> Mood.CALM
@@ -94,6 +103,8 @@ private fun MoodCandidate.fits(mood: Mood, scores: Map<String, MoodScore>): Bool
     return when (mood) {
         Mood.ENERGY -> score.energy >= ENERGY_MIN
         Mood.CALM -> score.energy <= CALM_MAX
+        Mood.HAPPY -> score.positivity >= HAPPY_MIN
+        Mood.MELLOW -> score.positivity <= MELLOW_MAX && score.energy <= MELLOW_ENERGY_MAX
     }
 }
 

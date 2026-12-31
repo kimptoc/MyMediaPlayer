@@ -13,7 +13,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// #578: the Energy and Calm playlists in the car.
+// #578: the mood playlists in the car.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
 class MyMusicServiceMoodTest {
@@ -70,15 +70,21 @@ class MyMusicServiceMoodTest {
         for (q in listOf("energetic music", "something energetic", "the energy playlist", "upbeat songs on shuffle")) {
             assertEquals(q, Mood.ENERGY.smartId, service.smartPlaylistIdFromQuery(q))
         }
-        for (q in listOf("calm music", "some relaxing songs", "something calm", "chill music", "chill out music", "chillout mix", "something more mellow")) {
+        for (q in listOf("calm music", "some relaxing songs", "something calm", "chill music", "chill out music", "chillout mix")) {
             assertEquals(q, Mood.CALM.smartId, service.smartPlaylistIdFromQuery(q))
+        }
+        for (q in listOf("happy music", "something cheerful", "some feel good songs", "the happy playlist")) {
+            assertEquals(q, Mood.HAPPY.smartId, service.smartPlaylistIdFromQuery(q))
+        }
+        for (q in listOf("mellow music", "something more mellow", "sad songs", "my mellow playlist on shuffle")) {
+            assertEquals(q, Mood.MELLOW.smartId, service.smartPlaylistIdFromQuery(q))
         }
     }
 
     @Test
     fun voiceRequestForASongNameIsASongSearch() {
         val service = service()
-        for (q in listOf("energy", "calm", "calm down", "mellow yellow", "keep calm songs of the sea", "relax")) {
+        for (q in listOf("energy", "calm", "calm down", "mellow yellow", "keep calm songs of the sea", "relax", "happy", "don't worry be happy", "happy together", "sad", "sad but true")) {
             assertEquals(q, null, service.smartPlaylistIdFromQuery(q))
         }
     }

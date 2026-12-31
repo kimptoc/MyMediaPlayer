@@ -437,10 +437,10 @@ class MyMusicServiceTest {
                 )
             )
         }
-        // Enough rated songs for both mood playlists to be listed.
+        // Enough rated songs for every mood playlist to be listed.
         MoodRatings.resetForTesting(
             service.mediaCacheService.cachedFiles.take(20).withIndex().associate { (i, song) ->
-                moodKeyOf(song) to MoodScore(energy = if (i % 2 == 0) 90 else 20, positivity = 50)
+                moodKeyOf(song) to if (i % 2 == 0) MoodScore(energy = 90, positivity = 90) else MoodScore(energy = 20, positivity = 20)
             }
         )
         val playlistUri = Uri.parse("content://test/road-trip.m3u")
