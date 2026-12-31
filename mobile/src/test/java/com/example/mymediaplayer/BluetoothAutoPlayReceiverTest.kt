@@ -116,6 +116,24 @@ class BluetoothAutoPlayReceiverTest {
     }
 
     @Test
+    fun `the receiver is exported, so that Bluetooth can reach it`() {
+        val connected = Intent(BluetoothDevice.ACTION_ACL_CONNECTED).setPackage(context.packageName)
+        val found = context.packageManager.queryBroadcastReceivers(connected, 0).map { it.activityInfo }
+
+        assertEquals(listOf(BluetoothAutoPlayReceiver::class.java.name), found.map { it.name })
+        assertTrue(found.single().exported)
+    }
+
+    @Test
+    fun `an autoplay from before the phone restarted does not throttle`() {
+        prefs.edit().putLong("bt_last_autoplay_ms", SystemClock.elapsedRealtime() + 60_000L).apply()
+
+        receiver.onReceive(context, createConnectedIntent())
+
+        assertEquals("triggered", prefs.getString("bt_last_reason", null))
+    }
+
+    @Test
     fun `when connection happens after 3 seconds of last autoplay, it triggers`() {
         // Set last autoplay to "now" minus 4000ms
         val now = SystemClock.elapsedRealtime()

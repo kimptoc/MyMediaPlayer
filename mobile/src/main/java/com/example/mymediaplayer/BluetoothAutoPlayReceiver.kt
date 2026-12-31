@@ -81,7 +81,8 @@ class BluetoothAutoPlayReceiver : BroadcastReceiver() {
 
         val now = SystemClock.elapsedRealtime()
         val last = prefs.getLong(KEY_BT_LAST_AUTOPLAY_MS, 0L)
-        if (now - last < 3000L) {
+        // The clock restarts with the phone, so a time from before a restart can be ahead of it.
+        if (now - last in 0L until 3000L) {
             record(context, prefs, "throttled", address, name)
             return
         }
